@@ -314,11 +314,20 @@ export component MainWindow inherits Window {
     in-out property <string> settings-option-key: "";
     in-out property <string> settings-allowlist-input: "";
     in-out property <string> settings-allowlist-site: "";
+    // --- App updates (Updates sub-tab) ---
+    in property <bool> settings-update-available: false;
+    in property <bool> settings-update-checked: false;
+    in property <bool> settings-update-busy: false;
+    in property <bool> settings-update-error: false;
+    in property <string> settings-update-status: "";
+    in property <[SettingOption]> settings-app-update-mode-options: [];
     callback settings-toggle-check();
     callback settings-choose-option();
     callback settings-allowlist-add();
     callback settings-allowlist-remove();
     callback settings-auto-clean-apply();
+    callback settings-check-updates();
+    callback settings-install-update();
     // Sidebar collapse preference (manual override wins over auto width rules).
     in-out property <bool> sidebar-collapsed: false;
     in-out property <bool> sidebar-manual: false;
@@ -694,6 +703,14 @@ export component MainWindow inherits Window {
                     option-key <=> root.settings-option-key;
                     allowlist-input <=> root.settings-allowlist-input;
                     allowlist-site <=> root.settings-allowlist-site;
+                    update-available: root.settings-update-available;
+                    update-checked: root.settings-update-checked;
+                    update-busy: root.settings-update-busy;
+                    update-error: root.settings-update-error;
+                    update-status: root.settings-update-status;
+                    app-update-mode-options: root.settings-app-update-mode-options;
+                    check-updates => { root.settings-check-updates(); }
+                    install-update => { root.settings-install-update(); }
                     toggle-check => { root.settings-toggle-check(); }
                     choose-option => { root.settings-choose-option(); }
                     allowlist-add => { root.settings-allowlist-add(); }

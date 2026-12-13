@@ -230,6 +230,13 @@ export component SettingsScreen inherits Rectangle {
     // --- Data Shredder ---
     in property <[SettingCheck]> shredder-rows;
     in property <[SettingOption]> shred-algorithm-options;
+    // --- Updates ---
+    in property <bool> update-available: false;
+    in property <bool> update-checked: false;
+    in property <bool> update-busy: false;
+    in property <bool> update-error: false;
+    in property <string> update-status: "";
+    in property <[SettingOption]> app-update-mode-options;
     // --- Shared ---
     in property <bool> busy;
     in property <string> status;
@@ -251,6 +258,8 @@ export component SettingsScreen inherits Rectangle {
     callback allowlist-remove();
     callback auto-clean-apply();
     callback open-maintenance();
+    callback check-updates();
+    callback install-update();
 
     Flickable {
         content-height: content.preferred-height;
@@ -719,11 +728,63 @@ export component SettingsScreen inherits Rectangle {
                 spacing: Theme.space-m;
                 Card {
                     heading: "UPDATES";
-                    Text { text: "Current version: " + root.app-version; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
-                    Text {
-                        text: "SparkPC - Tuneup does not update itself silently. New versions are published on the project's GitHub Releases page; program updates on this PC are managed in Manage programs and on the Software page.";
-                        color: Theme.text-muted;
+                    Text { text: "Update SparkPC - Tuneup"; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+                    Text { text: "Current version: " + root.app-version; color: Theme.text-muted; font-size: Theme.font-body; }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        alignment: start;
+                        if root.update-busy: Badge { text: "Working"; kind: 0; }
+                        if !root.update-busy && root.update-available: Badge { text: "Update available"; kind: 2; }
+                        if !root.update-busy && root.update-checked && !root.update-available && !root.update-error: Badge { text: "You're up to date!"; kind: 1; }
+                        if !root.update-busy && root.update-error: Badge { text: "Could not check"; kind: 3; }
+                    }
+
+                    if root.update-status != "": Text {
+                        text: root.update-status;
+                        color: root.update-busy ? Theme.text-muted : root.update-error ? Theme.critical : Theme.healthy;
                         font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        alignment: start;
+                        Rectangle {
+                            width: 150px;
+                            height: 38px;
+                            border-radius: Theme.radius-control;
+                            background: check-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            accessible-role: button;
+                            accessible-label: "Check for SparkPC updates";
+                            Text { text: "Check for updates"; color: root.update-busy ? Theme.text-faint : Theme.text; font-size: Theme.font-body; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+                            check-btn := TouchArea { enabled: !root.update-busy; clicked => { root.check-updates(); } }
+                        }
+                        if root.update-available: Rectangle {
+                            width: 122px;
+                            height: 38px;
+                            border-radius: Theme.radius-control;
+                            background: root.update-busy ? Theme.surface : update-btn.has-hover ? Theme.accent-hover : Theme.accent;
+                            accessible-role: button;
+                            accessible-label: "Install the available SparkPC update";
+                            Text { text: "Update now"; color: root.update-busy ? Theme.text-faint : white; font-size: Theme.font-body; font-weight: 600; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+                            update-btn := TouchArea { enabled: !root.update-busy; clicked => { root.install-update(); } }
+                        }
+                    }
+
+                    Text { text: "Choose how you'd like to get updates:"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    for opt in root.app-update-mode-options: RadioRow {
+                        title: opt.label;
+                        detail: opt.key == "app_update_mode|AUTO" ? "Download and install new versions automatically." : opt.key == "app_update_mode|ON_CLOSE" ? "Check for updates when SparkPC opens and install them when it closes." : "I'll check for and install updates myself.";
+                        active: opt.active;
+                        chosen => { root.option-key = opt.key; root.choose-option(); }
+                    }
+                    Text {
+                        text: "Updates are downloaded from the project's GitHub Releases page. Installing closes SparkPC, runs the installer, and reopens the new version when you start it again.";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
                         wrap: word-wrap;
                     }
                 }

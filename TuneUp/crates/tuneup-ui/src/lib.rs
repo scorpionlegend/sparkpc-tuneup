@@ -19,6 +19,7 @@ mod registry_ui;
 mod settings_ui;
 
 pub use maintenance_ui::run_scheduled_maintenance;
+pub use settings_ui::install_pending_update;
 
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
 use tuneup_core::{

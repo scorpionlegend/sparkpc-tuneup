@@ -3,8 +3,11 @@
 //! backed by the same OS scheduler as the Maintenance tab, and the Software
 //! Updater mode mirrors the existing `software_auto_update` setting.
 
+use std::path::PathBuf;
+use std::sync::Mutex;
+
 use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
-use tuneup_platform::schedule;
+use tuneup_platform::{schedule, updater};
 use tuneup_storage::Storage;
 
 use crate::{MainWindow, SettingCheck, SettingOption};
@@ -12,6 +15,19 @@ use crate::{MainWindow, SettingCheck, SettingOption};
 const SETTING_ALLOWLIST: &str = "browser_cookie_allowlist";
 const SETTING_UPDATE_MODE: &str = "software_update_mode";
 const SETTING_SOFTWARE_AUTO_UPDATE: &str = "software_auto_update";
+const SETTING_APP_UPDATE_MODE: &str = "app_update_mode";
+
+// Pending app update shared between the callbacks and the post-UI install.
+static PENDING_INFO: Mutex<Option<updater::UpdateInfo>> = Mutex::new(None);
+static PENDING_INSTALLER: Mutex<Option<PathBuf>> = Mutex::new(None);
+
+/// Called by `main` after the UI loop ends: runs a downloaded installer.
+pub fn install_pending_update() {
+    let path = PENDING_INSTALLER.lock().ok().and_then(|mut p| p.take());
+    if let Some(path) = path {
+        let _ = updater::install(&path);
+    }
+}
 
 struct CheckSpec {
     key: &'static str,
@@ -233,6 +249,27 @@ const HISTORY_DELAY_OPTIONS: &[OptionSpec] = &[
     OptionSpec { group: "browser_history_delay", value: "1M", label: "After 1 month", default: "ALWAYS" },
 ];
 
+const APP_UPDATE_MODE_OPTIONS: &[OptionSpec] = &[
+    OptionSpec {
+        group: SETTING_APP_UPDATE_MODE,
+        value: "AUTO",
+        label: "Update automatically",
+        default: "MANUAL",
+    },
+    OptionSpec {
+        group: SETTING_APP_UPDATE_MODE,
+        value: "ON_CLOSE",
+        label: "Check for updates when I open SparkPC and update when closed",
+        default: "MANUAL",
+    },
+    OptionSpec {
+        group: SETTING_APP_UPDATE_MODE,
+        value: "MANUAL",
+        label: "I'll update manually",
+        default: "MANUAL",
+    },
+];
+
 const SHRED_ALGORITHM_OPTIONS: &[OptionSpec] = &[
     OptionSpec { group: "shredder_algorithm", value: "RANDOM", label: "Random", default: "RANDOM" },
     OptionSpec { group: "shredder_algorithm", value: "ZERO", label: "Zeroes", default: "RANDOM" },
@@ -332,6 +369,118 @@ fn apply_state(w: &MainWindow, storage: Option<&Storage>) {
     w.set_settings_allowlist(ModelRc::new(VecModel::from(allowlist(s))));
     w.set_settings_auto_clean_enabled(read(s, "auto_clean_enabled", "0") == "1");
     w.set_settings_schedule_enabled(schedule::scheduled_enabled());
+    w.set_settings_app_update_mode_options(option_model(s, APP_UPDATE_MODE_OPTIONS));
+}
+
+/// What to do after a successful update check.
+#[derive(Clone, Copy, PartialEq)]
+enum AfterCheck {
+    Nothing,
+    Download,
+    Install,
+}
+
+fn start_check(w: &MainWindow, after: AfterCheck) {
+    if w.get_settings_update_busy() {
+        return;
+    }
+    w.set_settings_update_busy(true);
+    w.set_settings_update_error(false);
+    w.set_settings_update_status("Checking for updates…".into());
+    let weak = w.as_weak();
+    std::thread::spawn(move || {
+        let result = updater::check();
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            w.set_settings_update_busy(false);
+            w.set_settings_update_checked(true);
+            match result {
+                Ok(Some(info)) => {
+                    w.set_settings_update_available(true);
+                    w.set_settings_update_status(
+                        format!("Version {} is available.", info.version).into(),
+                    );
+                    if let Ok(mut pending) = PENDING_INFO.lock() {
+                        *pending = Some(info);
+                    }
+                    match after {
+                        AfterCheck::Download => start_download(&w, false),
+                        AfterCheck::Install => start_download(&w, true),
+                        AfterCheck::Nothing => {}
+                    }
+                }
+                Ok(None) => {
+                    w.set_settings_update_available(false);
+                    w.set_settings_update_status("You're up to date!".into());
+                }
+                Err(e) => {
+                    w.set_settings_update_available(false);
+                    w.set_settings_update_error(true);
+                    w.set_settings_update_status(e.into());
+                }
+            }
+        });
+    });
+}
+
+fn start_download(w: &MainWindow, install_when_done: bool) {
+    let info = PENDING_INFO.lock().ok().and_then(|p| p.clone());
+    let Some(info) = info else { return };
+    if w.get_settings_update_busy() {
+        return;
+    }
+    w.set_settings_update_busy(true);
+    w.set_settings_update_error(false);
+    w.set_settings_update_status("Downloading update…".into());
+    let weak = w.as_weak();
+    std::thread::spawn(move || {
+        let dir = std::env::temp_dir().join("sparkpc-update");
+        let progress_weak = weak.clone();
+        let mut last_pct: i32 = -1;
+        let result = updater::download(&info, &dir, move |done, total| {
+            if total == 0 {
+                return;
+            }
+            let pct = (done.saturating_mul(100) / total) as i32;
+            if pct == last_pct {
+                return;
+            }
+            last_pct = pct;
+            let _ = progress_weak.upgrade_in_event_loop(move |w| {
+                w.set_settings_update_status(format!("Downloading update… {pct}%").into());
+            });
+        });
+        if let Ok(path) = &result {
+            if let Ok(mut pending) = PENDING_INSTALLER.lock() {
+                *pending = Some(path.clone());
+            }
+        }
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            w.set_settings_update_busy(false);
+            match result {
+                Ok(_) if install_when_done && !cfg!(debug_assertions) => {
+                    w.set_settings_update_status("Installing update…".into());
+                    // Hiding the window ends the UI loop; main() then runs the
+                    // installer once this process is done with the exe.
+                    let _ = w.hide();
+                }
+                Ok(_) if install_when_done => {
+                    w.set_settings_update_status(
+                        "Update downloaded (development build: installation skipped).".into(),
+                    );
+                }
+                Ok(_) => {
+                    w.set_settings_update_status(
+                        "Update downloaded. It will be installed when SparkPC is closed, or click Update now."
+                            .into(),
+                    );
+                }
+                Err(e) => {
+                    w.set_settings_update_error(true);
+                    w.set_settings_update_status(e.into());
+                }
+            }
+        });
+    });
 }
 
 /// Wires the Settings screen. Call once from `create_main_window`.
@@ -339,6 +488,18 @@ pub fn init_settings(window: &MainWindow) {
     {
         let storage = open_storage();
         apply_state(window, storage.as_ref());
+    }
+
+    // App update mode: act on launch the way AVG TuneUp does.
+    {
+        let mode = open_storage()
+            .and_then(|s| s.setting(SETTING_APP_UPDATE_MODE).ok().flatten())
+            .unwrap_or_else(|| "MANUAL".to_string());
+        match mode.as_str() {
+            "AUTO" => start_check(window, AfterCheck::Install),
+            "ON_CLOSE" => start_check(window, AfterCheck::Download),
+            _ => {}
+        }
     }
 
     {
@@ -375,6 +536,16 @@ pub fn init_settings(window: &MainWindow) {
                     );
                 }
                 apply_state(&w, Some(&s));
+            }
+            // Apply the newly chosen app update mode right away.
+            if let Some((group, value)) = key.split_once('|') {
+                if group == SETTING_APP_UPDATE_MODE {
+                    match value {
+                        "AUTO" => start_check(&w, AfterCheck::Install),
+                        "ON_CLOSE" => start_check(&w, AfterCheck::Download),
+                        _ => {}
+                    }
+                }
             }
         });
     }
@@ -484,6 +655,37 @@ pub fn init_settings(window: &MainWindow) {
                     }
                 });
             });
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_check_updates(move || {
+            let Some(w) = weak.upgrade() else { return };
+            start_check(&w, AfterCheck::Nothing);
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_install_update(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let downloaded = PENDING_INSTALLER.lock().map(|p| p.is_some()).unwrap_or(false);
+            if downloaded {
+                if cfg!(debug_assertions) {
+                    w.set_settings_update_status(
+                        "Update downloaded (development build: installation skipped).".into(),
+                    );
+                } else {
+                    let _ = w.hide();
+                }
+                return;
+            }
+            if w.get_settings_update_available() {
+                start_download(&w, true);
+            } else {
+                start_check(&w, AfterCheck::Install);
+            }
         });
     }
 }

@@ -16,6 +16,7 @@ pub mod schedule;
 pub mod shortcuts;
 pub mod software;
 pub mod startup;
+pub mod updater;
 
 /// Per-user directory for app data (database, logs). Not created here.
 pub fn data_dir() -> Option<std::path::PathBuf> {

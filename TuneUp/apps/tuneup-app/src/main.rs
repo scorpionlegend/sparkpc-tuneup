@@ -9,5 +9,9 @@ fn main() -> Result<(), slint::PlatformError> {
         return Ok(());
     }
     let window = tuneup_ui::create_main_window()?;
-    window.run()
+    window.run()?;
+    // If an update was downloaded (auto-update, install-on-close or the
+    // Update now button), hand it to the OS installer now that the UI is gone.
+    tuneup_ui::install_pending_update();
+    Ok(())
 }
