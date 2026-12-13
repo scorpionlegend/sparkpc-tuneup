@@ -1,0 +1,414 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge, UsageBar } from "../components/card.slint";
+import { MaintenanceRow } from "../models.slint";
+
+export component MaintenanceScreen inherits Rectangle {
+    in property <[MaintenanceRow]> entries;
+    in property <bool> schedule-enabled;
+    in property <string> schedule-day;
+    in property <string> schedule-frequency;
+    in property <bool> busy;
+    in property <string> status;
+    in property <string> storage-note;
+    in property <int> scans-count;
+    in property <int> cleanups-count;
+    in property <int> actions-count;
+    in property <string> total-freed;
+    in property <string> executable;
+
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> selected-day: "MON";
+    in-out property <string> selected-frequency: "WEEKLY";
+
+    callback refresh();
+    callback set-schedule();
+    callback remove-schedule();
+
+    // Two-step confirmation for removing the schedule.
+    property <bool> confirm-remove: false;
+    // Ticks while busy so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.busy;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    changed schedule-enabled => {
+        if (!root.schedule-enabled) {
+            root.confirm-remove = false;
+        }
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Maintenance"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "A log of past scans, cleanups and other actions, plus optional weekly scheduled maintenance.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.busy ? 116px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.busy ? "Refreshing maintenance history" : "Refresh maintenance history";
+                    Text {
+                        text: root.busy ? "Working…" : "Refresh";
+                        color: root.busy ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.refresh(); }
+                    }
+                }
+            }
+
+            if root.busy: Text {
+                text: "Updating schedule" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.busy: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            // ----- Stats -----
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.scans-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "HEALTH SCANS"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.cleanups-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "JUNK CLEANUPS"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.actions-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "ACTIONS LOGGED"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.total-freed; color: Theme.text; font-size: Theme.font-title; font-weight: 700; overflow: elide; }
+                        Text { text: "TOTAL FREED (JUNK)"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+            }
+
+            // ----- Weekly schedule -----
+            Card {
+                heading: "WEEKLY SCHEDULE";
+                if root.schedule-enabled && root.schedule-frequency == "DAILY": Text {
+                    text: "Enabled — runs daily at 03:00 local time.";
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if root.schedule-enabled && root.schedule-frequency != "DAILY": Text {
+                    text: "Enabled — runs every " + root.schedule-day + " at 03:00 local time.";
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                if !root.schedule-enabled: Text {
+                    text: "Not scheduled.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: "Pick a day, then schedule. The weekly run cleans temporary/cache files only (never the Recycle Bin or personal files), saves a health scan, and logs everything below.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    alignment: start;
+                    Rectangle {
+                        width: 110px;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-frequency == "DAILY" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Daily"; color: root.selected-frequency == "DAILY" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-frequency = "DAILY"; } }
+                    }
+                    Rectangle {
+                        width: 110px;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-frequency == "WEEKLY" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Weekly"; color: root.selected-frequency == "WEEKLY" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-frequency = "WEEKLY"; } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "MON" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Mon"; color: root.selected-day == "MON" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "MON"; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "TUE" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Tue"; color: root.selected-day == "TUE" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "TUE"; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "WED" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Wed"; color: root.selected-day == "WED" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "WED"; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "THU" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Thu"; color: root.selected-day == "THU" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "THU"; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "FRI" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Fri"; color: root.selected-day == "FRI" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "FRI"; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "SAT" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Sat"; color: root.selected-day == "SAT" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "SAT"; } }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        height: 36px;
+                        border-radius: Theme.radius-control;
+                        background: root.selected-day == "SUN" ? Theme.accent : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: "Sun"; color: root.selected-day == "SUN" ? white : Theme.text; font-size: Theme.font-body; }
+                        TouchArea { clicked => { root.selected-day = "SUN"; } }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    alignment: start;
+                    Rectangle {
+                        width: 190px;
+                        height: 40px;
+                        border-radius: Theme.radius-control;
+                        background: set-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: "Schedule weekly maintenance";
+                        Text {
+                            text: root.schedule-enabled ? "Update schedule" : "Schedule";
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                        }
+                        set-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => { root.set-schedule(); }
+                        }
+                    }
+                    if root.schedule-enabled: Rectangle {
+                        width: root.confirm-remove ? 172px : 140px;
+                        height: 40px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-remove ? Theme.critical.with-alpha(0.18) : remove-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-remove ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-remove ? "Confirm remove weekly schedule" : "Remove weekly schedule";
+                        Text {
+                            text: root.confirm-remove ? "Confirm remove?" : "Remove schedule";
+                            color: root.confirm-remove ? Theme.critical : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-remove ? 700 : 400;
+                        }
+                        remove-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => {
+                                if (root.confirm-remove) {
+                                    root.confirm-remove = false;
+                                    root.remove-schedule();
+                                } else {
+                                    root.confirm-remove = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                Text {
+                    text: "Scheduled command: " + root.executable + " --maintenance";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Action log timeline -----
+            Card {
+                heading: "ACTION LOG (" + root.entries.length + ")";
+                if root.entries.length == 0: Text {
+                    text: "No actions logged yet. Health scans and junk cleanups are recorded automatically; other actions are logged from now on.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.entries.length > 0: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: "When";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        width: 150px;
+                    }
+                    Text {
+                        text: "Action";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                    }
+                }
+                for entry in root.entries: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: entry.when;
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        width: 150px;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.detail; color: Theme.text-muted; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Badge {
+                        text: entry.success ? "OK" : "Failed";
+                        kind: entry.success ? 1 : 3;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,403 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge, UsageBar } from "../components/card.slint";
+import { DuplicateGroupRow } from "../models.slint";
+
+export component DuplicatesScreen inherits Rectangle {
+    in property <[DuplicateGroupRow]> entries;
+    in property <bool> scanning;
+    in property <bool> cleaning;
+    in property <bool> incomplete;
+    in property <string> root-path;
+    in property <string> status;
+    in property <string> storage-note;
+    in property <int> groups-count;
+    in property <int> copies-count;
+    in property <string> reclaimable;
+    in property <int> files-scanned;
+    in property <int> selected-count;
+    in property <string> selected-size;
+
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> toggle-id: "";
+    in-out property <bool> select-all-value: false;
+
+    callback scan();
+    callback clean();
+    callback toggle-duplicate();
+    callback select-all-changed();
+
+    property <bool> busy: root.scanning || root.cleaning;
+    // Two-step confirmation for deleting selected copies.
+    property <bool> confirm-clean: false;
+    // Ticks while busy so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.busy;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    changed entries => {
+        root.confirm-clean = false;
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Duplicates"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Find identical files in your home folder, review each set, and delete only the extra copies you tick.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.scanning ? 124px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: scan-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.scanning ? "Scanning for duplicates" : "Scan for duplicates";
+                    Text {
+                        text: root.scanning ? "Scanning…" : "Scan";
+                        color: root.scanning ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    scan-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.scan(); }
+                    }
+                }
+                Rectangle {
+                    width: root.cleaning ? 124px : root.confirm-clean ? 172px : 140px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: root.confirm-clean ? Theme.critical.with-alpha(0.18) : clean-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: root.confirm-clean ? Theme.critical : Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.cleaning ? "Deleting duplicate copies" : root.confirm-clean ? "Confirm delete selected duplicates" : "Delete selected duplicates";
+                    Text {
+                        text: root.cleaning ? "Deleting…" : root.confirm-clean ? "Confirm delete?" : "Delete selected";
+                        color: root.cleaning ? Theme.text-muted : root.confirm-clean ? Theme.critical : root.selected-count == 0 ? Theme.text-faint : Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: root.confirm-clean ? 700 : 400;
+                    }
+                    clean-btn := TouchArea {
+                        enabled: !root.busy && root.selected-count > 0;
+                        clicked => {
+                            if (root.confirm-clean) {
+                                root.confirm-clean = false;
+                                root.clean();
+                            } else {
+                                root.confirm-clean = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.confirm-clean: Text {
+                text: "This permanently deletes the ticked copies listed below. The keeper in each set is never deleted. Click “Confirm delete?” again to proceed — this cannot be undone.";
+                color: Theme.critical;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.scanning: Text {
+                text: "Scanning for duplicates" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " Hashing same-size files can take a while on a large folder.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.cleaning: Text {
+                text: "Deleting selected copies" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.busy: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            // ----- Stats -----
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.groups-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "DUPLICATE GROUPS"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.copies-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "EXTRA COPIES"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.reclaimable; color: Theme.text; font-size: Theme.font-title; font-weight: 700; overflow: elide; }
+                        Text { text: "RECLAIMABLE"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.files-scanned; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "FILES SCANNED"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "Files are grouped by size first, then verified identical byte-for-byte with a SHA-256 hash — same name or same size alone never counts as a duplicate. "
+                        + "In each set, the copy with the shortest path is the keeper and cannot be deleted here; tick only the extra copies you want removed. "
+                        + "Deletion is permanent. Scanning covers your home folder only.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.root-path != "": Text {
+                    text: "Folder scanned: " + root.root-path;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Duplicate groups -----
+            Card {
+                heading: "DUPLICATE GROUPS (" + root.entries.length + ")";
+                if root.entries.length == 0 && root.scanning: Text {
+                    text: "Loading duplicate groups…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.scanning && root.files-scanned == 0: Text {
+                    text: "Not scanned yet — click Scan to find identical files in your home folder.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.entries.length == 0 && !root.scanning && root.files-scanned > 0: Text {
+                    text: "No identical duplicates found. Every scanned file is unique (or the only copy of its contents).";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.incomplete: HorizontalLayout {
+                    alignment: start;
+                    Badge { text: "Partial results"; kind: 1; }
+                }
+
+                if root.entries.length > 0: HorizontalLayout {
+                    spacing: Theme.space-m;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.select-all-value = !root.select-all-value;
+                            root.select-all-changed();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: root.select-all-value ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if root.select-all-value: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Select all copies";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: root.selected-count > 0 ? root.selected-count + " selected · " + root.selected-size : "";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                        horizontal-alignment: end;
+                    }
+                }
+
+                for group in root.entries: VerticalLayout {
+                    spacing: Theme.space-s;
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Text {
+                            text: group.title;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: 700;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: group.detail;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                    for file in group.files: HorizontalLayout {
+                        spacing: Theme.space-s;
+                        if file.keeper: Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                        }
+                        if !file.keeper: TouchArea {
+                            width: 20px;
+                            enabled: !root.busy;
+                            clicked => {
+                                root.toggle-id = file.id;
+                                root.toggle-duplicate();
+                            }
+                            Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                y: 2px;
+                                border-radius: Theme.radius-control / 2;
+                                background: file.selected ? Theme.accent : Theme.surface-raised;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                animate background { duration: Theme.anim; }
+                                if file.selected: Text {
+                                    text: "✓";
+                                    color: white;
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: file.name;
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                                font-weight: file.keeper ? 600 : 400;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: file.path;
+                                color: Theme.text-faint;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                        if file.keeper: Badge {
+                            text: "KEEP";
+                            kind: 0;
+                        }
+                        Text {
+                            text: file.size;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            width: 80px;
+                            horizontal-alignment: end;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

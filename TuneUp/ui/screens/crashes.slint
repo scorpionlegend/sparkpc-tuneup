@@ -1,0 +1,158 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge, UsageBar } from "../components/card.slint";
+import { CrashRow } from "../models.slint";
+
+export component CrashesScreen inherits Rectangle {
+    in property <[CrashRow]> entries;
+    in property <bool> loading;
+    in property <string> status;
+    in property <string> storage-note;
+
+    callback refresh();
+
+    // Ticks while loading so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.loading;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Crash Monitor"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Recent application crashes, hangs and system errors from this device’s logs (last 30 days).";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.loading ? 132px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.loading ? "Loading crash history" : "Refresh crash history";
+                    Text {
+                        text: root.loading ? "Loading…" : "Refresh";
+                        color: root.loading ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.loading;
+                        clicked => { root.refresh(); }
+                    }
+                }
+            }
+
+            if root.loading: Text {
+                text: "Reading crash history" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.loading: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.loading: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "ERROR";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "On Windows this reads Reliability Records (Application Error/Hang, Windows Error Reporting and bugchecks) "
+                        + "from the last 30 days; on Linux, system journal errors; on macOS, DiagnosticReports crash reports. "
+                        + "Details are truncated to the first lines of each OS report. SparkPC only lists crashes — fixing an "
+                        + "app usually means updating or reinstalling it (see the Software and Drivers tabs).";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            Card {
+                heading: "RECENT CRASHES (" + root.entries.length + ")";
+                if root.entries.length == 0 && root.loading: Text {
+                    text: "Loading crash history…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.loading: Text {
+                    text: "No crashes or serious system errors in the last 30 days.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.entries.length > 0: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: "When";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        width: 150px;
+                    }
+                    Text {
+                        text: "App / System";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                    }
+                }
+                for entry in root.entries: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: entry.when;
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        width: 150px;
+                        vertical-alignment: center;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.detail; color: Theme.text-muted; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Badge {
+                        text: entry.kind-label;
+                        kind: entry.kind;
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,13 @@
+[package]
+name = "tuneup-scanner"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+sha2.workspace = true
+tuneup-core.workspace = true
+tuneup-platform.workspace = true
+
+[lints]
+workspace = true

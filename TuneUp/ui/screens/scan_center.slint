@@ -1,0 +1,167 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
+import { ScanData } from "../models.slint";
+
+export component ScanCenterScreen inherits Rectangle {
+    in property <ScanData> data;
+    in property <bool> scanning;
+    in property <float> progress;
+    in property <string> step;
+    callback begin();
+    callback cancel();
+
+    property <color> band-color: root.data.band == 0 ? Theme.healthy : root.data.band == 1 ? Theme.warning : Theme.critical;
+    property <string> band-text: root.data.band == 0 ? "Good" : root.data.band == 1 ? "Needs attention" : "Poor";
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Scan Center"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Measures this device and reports what it finds. Read-only: no files are deleted or changed.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: 120px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: root.scanning ? Theme.surface : Theme.accent;
+                    border-width: root.scanning ? 1px : 0px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.scanning ? "Cancel scan" : "Start scan";
+                    Text {
+                        text: root.scanning ? "Cancel" : root.data.has-result ? "Scan again" : "Start scan";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    TouchArea { clicked => { if (root.scanning) { root.cancel(); } else { root.begin(); } } }
+                }
+            }
+
+            if root.scanning: Card {
+                heading: "SCANNING";
+                Text { text: root.step; color: Theme.text; font-size: Theme.font-body; }
+                UsageBar { percent: root.progress * 100; invert: true; }
+            }
+
+            Card {
+                heading: "HEALTH SCORE";
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: root.data.score >= 0 ? root.data.score : "—";
+                        color: root.data.score >= 0 ? root.band-color : Theme.text-faint;
+                        font-size: 48px;
+                        font-weight: 700;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: start;
+                            Badge {
+                                text: !root.data.has-result ? "No scan yet" : root.data.score < 0 ? "Not scored" : root.band-text;
+                                kind: !root.data.has-result || root.data.score < 0 ? 0 : root.data.band == 0 ? 1 : root.data.band == 1 ? 2 : 3;
+                            }
+                        }
+                        Text {
+                            text: root.data.has-result ? root.data.summary : "Run a scan to measure this device. A score appears only when there are measurable findings.";
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        if root.data.has-result: Text {
+                            text: root.data.when;
+                            color: Theme.text-faint;
+                            font-size: Theme.font-caption;
+                        }
+                    }
+                }
+                Text {
+                    text: "How it is calculated: the score starts at 100 and each finding lists the points it removes. A category can remove at most 30 points. Skipped or failed checks are not scored. 85+ is good, 60–84 needs attention, below 60 is poor.";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+                if root.data.deductions.length > 0: VerticalLayout {
+                    spacing: 4px;
+                    Text { text: "Points deducted"; color: Theme.text-muted; font-size: Theme.font-caption; font-weight: 600; }
+                    for d in root.data.deductions: KeyValue { label: d.label; value: d.value; }
+                }
+                if root.data.has-result && root.data.score >= 0 && root.data.deductions.length == 0: Text {
+                    text: "No points were deducted.";
+                    color: Theme.healthy;
+                    font-size: Theme.font-caption;
+                }
+            }
+
+            for cat in root.data.categories: Card {
+                heading: cat.title;
+                HorizontalLayout {
+                    alignment: start;
+                    Badge {
+                        text: cat.status-text;
+                        kind: cat.status-kind == 0 ? 1 : cat.status-kind == 2 ? 3 : 0;
+                    }
+                }
+                for f in cat.findings: VerticalLayout {
+                    spacing: 4px;
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Rectangle {
+                            width: 8px;
+                            height: 8px;
+                            y: 5px;
+                            border-radius: 4px;
+                            background: f.severity == 2 ? Theme.critical : f.severity == 1 ? Theme.warning : Theme.healthy;
+                        }
+                        Text { text: f.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; horizontal-stretch: 1; }
+                        Text {
+                            text: f.points > 0 ? "−" + f.points + " pts" : "0 pts";
+                            color: f.points > 0 ? Theme.warning : Theme.text-faint;
+                            font-size: Theme.font-caption;
+                        }
+                    }
+                    Text { text: f.detail; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                }
+            }
+
+            Card {
+                heading: "SCAN HISTORY";
+                if root.data.storage-note != "": Text {
+                    text: root.data.storage-note;
+                    color: Theme.warning;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+                if root.data.history.length == 0 && root.data.storage-note == "": Text {
+                    text: "No saved scans yet. Completed scans are stored locally on this device.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                for h in root.data.history: HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text { text: h.when; color: Theme.text; font-size: Theme.font-body; width: 120px; }
+                    Text { text: h.score >= 0 ? "Score " + h.score : "Not scored"; color: Theme.text; font-size: Theme.font-body; width: 100px; }
+                    Text { text: h.detail; color: Theme.text-faint; font-size: Theme.font-caption; horizontal-stretch: 1; vertical-alignment: center; overflow: elide; }
+                }
+            }
+        }
+    }
+}

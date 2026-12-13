@@ -1,0 +1,203 @@
+import { Theme } from "../styles/theme.slint";
+import { NavItem } from "../models.slint";
+
+// One module icon by stable module id (see Module::id in Rust).
+export component NavIcon inherits Rectangle {
+    in property <string> icon-id;
+    in property <color> tint;
+    width: 20px;
+    height: 20px;
+    if root.icon-id == "dashboard": Image { source: @image-url("../icons/dashboard.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "scan-center": Image { source: @image-url("../icons/scan-center.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "junk-cleaner": Image { source: @image-url("../icons/junk-cleaner.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "startup-manager": Image { source: @image-url("../icons/startup-manager.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "performance": Image { source: @image-url("../icons/performance.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "disk-analyzer": Image { source: @image-url("../icons/disk-analyzer.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "software": Image { source: @image-url("../icons/software.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "drivers": Image { source: @image-url("../icons/drivers.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "privacy": Image { source: @image-url("../icons/privacy.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "maintenance": Image { source: @image-url("../icons/maintenance.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "duplicates": Image { source: @image-url("../icons/duplicates.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "network": Image { source: @image-url("../icons/network.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "crash-monitor": Image { source: @image-url("../icons/crash-monitor.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "battery-power": Image { source: @image-url("../icons/battery-power.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "registry": Image { source: @image-url("../icons/registry.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "shortcuts": Image { source: @image-url("../icons/shortcuts.svg"); width: 20px; height: 20px; colorize: root.tint; }
+}
+
+// Persistent sidebar. `compact` shows only icons (tablet widths).
+export component Sidebar inherits Rectangle {
+    in property <[NavItem]> items;
+    in property <bool> compact;
+    in property <string> version;
+    in-out property <int> current;
+    // Manual collapse override (bound to the main window preference).
+    in-out property <bool> collapsed: false;
+    in-out property <bool> manual: false;
+
+    background: Theme.surface;
+    width: compact ? 76px : 248px;
+    animate width { duration: Theme.anim; easing: ease-out; }
+
+    Rectangle {
+        x: parent.width - 1px;
+        width: 1px;
+        background: Theme.border;
+    }
+
+    VerticalLayout {
+        padding: 14px;
+        spacing: 4px;
+
+        HorizontalLayout {
+            height: 56px;
+            spacing: 10px;
+            alignment: compact ? center : start;
+            Rectangle {
+                width: 32px;
+                height: 32px;
+                y: 12px;
+                border-radius: 9px;
+                background: transparent;
+                Image {
+                    source: @image-url("../icons/app-icon.png");
+                    width: 32px;
+                    height: 32px;
+                }
+            }
+            if !compact: Text {
+                text: "SparkPC - Tuneup";
+                color: Theme.text;
+                font-size: 20px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+        }
+
+        Flickable {
+            content-height: list.preferred-height;
+            list := VerticalLayout {
+                spacing: 4px;
+                for item[i] in root.items: Rectangle {
+                    height: 42px;
+                    border-radius: Theme.radius-control;
+                    background: i == root.current ? Theme.accent-soft : ta.has-hover ? Theme.surface-raised : transparent;
+                    animate background { duration: Theme.anim; }
+                    accessible-role: tab;
+                    accessible-label: item.title;
+                    accessible-checked: i == root.current;
+
+                    if i == root.current: Rectangle {
+                        x: 0;
+                        width: 3px;
+                        height: 20px;
+                        border-radius: 2px;
+                        background: Theme.accent;
+                    }
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 12px;
+                        alignment: root.compact ? center : start;
+                        NavIcon {
+                            icon-id: item.id;
+                            tint: i == root.current ? Theme.accent : Theme.text-faint;
+                        }
+                        if !root.compact: Text {
+                            text: item.title;
+                            color: i == root.current ? Theme.text : Theme.text-muted;
+                            font-size: Theme.font-body;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                    }
+                    ta := TouchArea { clicked => { root.current = i; } }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            alignment: root.compact ? center : start;
+            Rectangle {
+                width: 36px;
+                height: 36px;
+                border-radius: Theme.radius-control;
+                background: toggle-btn.has-hover ? Theme.surface-raised : transparent;
+                accessible-role: button;
+                accessible-label: root.compact ? "Expand sidebar" : "Collapse sidebar";
+                Text {
+                    text: root.compact ? "›" : "‹";
+                    color: Theme.text-muted;
+                    font-size: 20px;
+                }
+                toggle-btn := TouchArea {
+                    clicked => {
+                        root.manual = true;
+                        root.collapsed = !root.compact;
+                    }
+                }
+            }
+            if !root.compact: Text {
+                text: "Collapse";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                vertical-alignment: center;
+            }
+        }
+
+        if !compact: Text {
+            text: "v" + root.version;
+            color: Theme.text-faint;
+            font-size: Theme.font-caption;
+        }
+    }
+}
+
+// Bottom navigation for phones / narrow windows: horizontally scrollable, touch-sized.
+export component BottomNav inherits Rectangle {
+    in property <[NavItem]> items;
+    in-out property <int> current;
+
+    background: Theme.surface;
+    height: 64px;
+
+    Rectangle { y: 0; height: 1px; background: Theme.border; }
+
+    Flickable {
+        content-width: row.preferred-width;
+        interactive: true;
+        row := HorizontalLayout {
+            padding: 6px;
+            spacing: 4px;
+            for item[i] in root.items: Rectangle {
+                min-width: 84px;
+                height: 52px;
+                border-radius: Theme.radius-control;
+                background: i == root.current ? Theme.accent-soft : transparent;
+                animate background { duration: Theme.anim; }
+                accessible-role: tab;
+                accessible-label: item.title;
+                accessible-checked: i == root.current;
+                VerticalLayout {
+                    padding-top: 5px;
+                    spacing: 2px;
+                    alignment: center;
+                    NavIcon {
+                        icon-id: item.id;
+                        tint: i == root.current ? Theme.accent : Theme.text-faint;
+                    }
+                    Text {
+                        text: item.title;
+                        color: i == root.current ? Theme.text : Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        font-weight: i == root.current ? 700 : 400;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                TouchArea { clicked => { root.current = i; } }
+            }
+        }
+    }
+}

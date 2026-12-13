@@ -1,0 +1,23 @@
+app-id: com.sparkpc.Tuneup
+runtime: org.freedesktop.Platform
+runtime-version: '24.08'
+sdk: org.freedesktop.Sdk
+command: sparkpc
+finish-args:
+  - --share=ipc
+  - --socket=fallback-x11
+  - --socket=wayland
+  - --device=dri
+  - --share=network
+  - --filesystem=home
+modules:
+  - name: sparkpc
+    buildsystem: simple
+    sources:
+      - type: dir
+        path: ../..
+    build-commands:
+      - cargo --offline build --release -p tuneup-app
+      - install -Dm755 target/release/sparkpc /app/bin/sparkpc
+      - install -Dm644 ui/icons/app-icon.png /app/share/icons/hicolor/512x512/apps/com.sparkpc.Tuneup.png
+      - install -Dm644 packaging/flatpak/sparkpc.desktop /app/share/applications/com.sparkpc.Tuneup.desktop

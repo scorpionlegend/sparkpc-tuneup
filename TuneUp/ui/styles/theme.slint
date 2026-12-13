@@ -1,0 +1,41 @@
+// Design tokens. Every colour, size and radius used in the UI comes from here.
+export global Theme {
+    // Surfaces
+    out property <color> bg: #0e0f11;
+    out property <color> surface: #17191c;
+    out property <color> surface-raised: #1f2226;
+    out property <color> border: #2a2e33;
+
+    // Text
+    out property <color> text: #eceef0;
+    out property <color> text-muted: #9aa1a9;
+    out property <color> text-faint: #6b727a;
+
+    // Accent and status
+    out property <color> accent: #e5383b;
+    out property <color> accent-hover: #f0555a;
+    out property <color> accent-soft: #e5383b26;
+    out property <color> healthy: #3fb950;
+    out property <color> warning: #e3a008;
+    out property <color> critical: #f85149;
+
+    // Shape and spacing
+    out property <length> radius-card: 14px;
+    out property <length> radius-control: 10px;
+    out property <length> space-s: 8px;
+    out property <length> space-m: 16px;
+    out property <length> space-l: 24px;
+    out property <length> touch-target: 48px;
+
+    // Typography
+    out property <length> font-title: 26px;
+    out property <length> font-heading: 16px;
+    out property <length> font-body: 14px;
+    out property <length> font-caption: 12px;
+
+    // Layout breakpoints (window width)
+    out property <length> breakpoint-desktop: 900px;
+    out property <length> breakpoint-tablet: 600px;
+
+    out property <duration> anim: 140ms;
+}

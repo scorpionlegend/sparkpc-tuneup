@@ -1,0 +1,45 @@
+[package]
+name = "tuneup-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "sparkpc"
+path = "src/main.rs"
+
+[dependencies]
+tuneup-ui.workspace = true
+slint.workspace = true
+
+[target.'cfg(target_os = "windows")'.build-dependencies]
+winresource = "0.1"
+
+[lints]
+workspace = true
+
+[package.metadata.packager]
+product-name = "SparkPC - Tuneup"
+identifier = "com.sparkpc.tuneup"
+description = "PC optimization and tune-up tool"
+long-description = """
+SparkPC - Tuneup scans and maintains your PC: junk and privacy
+cleaning, startup management, driver and program updates, disk and
+duplicate analysis, network checks, crash history and battery health.
+"""
+authors = ["SparkPC"]
+category = "Utility"
+icons = [
+    "../../ui/icons/app-icon.png",
+    "../../ui/icons/app-icon.icns",
+    "../../ui/icons/app-icon.ico",
+]
+before-packaging-command = "cargo build --release -p tuneup-app"
+
+[package.metadata.packager.macos]
+minimum-system-version = "11.0"
+
+[package.metadata.packager.deb]
+package-name = "sparkpc"
+section = "utils"
+

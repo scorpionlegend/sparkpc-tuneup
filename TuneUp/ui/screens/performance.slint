@@ -1,0 +1,225 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
+import {
+    PerfSnapshot,
+    ProcessRow,
+    HistoryPoint,
+} from "../models.slint";
+
+export component PerformanceScreen inherits Rectangle {
+    in property <PerfSnapshot> snapshot;
+    in property <[ProcessRow]> processes;
+    in property <[HistoryPoint]> history;
+    in property <bool> refreshing;
+    in property <string> storage-note;
+    in property <string> status;
+
+    // Carried across the component boundary because handlers cannot
+    // receive callback arguments.
+    in-out property <int> sleep-pid: 0;
+
+    callback refresh();
+    callback toggle-sleep();
+    callback toggle-graph();
+
+    property <bool> show-graph: true;
+
+    /// Clamp a float between min and max.
+    function clamp(value: float, min: float, max: float) -> float {
+        if value < min { min } else if value > max { max } else { value }
+    }
+
+    /// Percent with one decimal, e.g. 35.5% (not 35.53991%).
+    function format-percent(value: float) -> string {
+        ((value * 10.0).round() / 10.0) + "%"
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Performance Monitor"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: root.refreshing ? "Reading device information…" : "Live readings from this device. Sleep pauses a background app; Resume wakes it.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.refreshing ? 132px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.refreshing ? "Refreshing readings" : "Refresh readings";
+                    Text {
+                        text: root.refreshing ? "Refreshing…" : "Refresh";
+                        color: root.refreshing ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.refreshing;
+                        clicked => { root.refresh(); }
+                    }
+                }
+            }
+
+            if root.status != "" && !root.refreshing: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            // ----- Real-time graph -----
+            if root.show-graph: Card {
+                heading: "REAL-TIME GRAPH";
+                VerticalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: "CPU and memory usage over the last " + root.history.length + " samples";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                    }
+                    Rectangle {
+                        height: 90px;
+                        background: Theme.surface-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        border-radius: Theme.radius-control;
+                        // CPU history line (simplified as bars)
+                        for h[i] in root.history: Rectangle {
+                            x: i * 8px;
+                            width: 6px;
+                            y: 90px - (h.cpu-percent / 100.0 * 80px);
+                            height: h.cpu-percent / 100.0 * 80px;
+                            background: Theme.accent;
+                        }
+                        for h[i] in root.history: Rectangle {
+                            x: i * 8px + 3px;
+                            width: 3px;
+                            y: 90px - (h.memory-percent / 100.0 * 80px);
+                            height: h.memory-percent / 100.0 * 80px;
+                            background: Theme.healthy;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-m;
+                        Badge { text: "CPU"; kind: 1; }
+                        Badge { text: "Memory"; kind: 2; }
+                    }
+                }
+            }
+
+            // ----- Current readings -----
+            GridLayout {
+                spacing: Theme.space-m;
+
+                Card {
+                    colspan: 2;
+                    heading: "PROCESSOR";
+                    KeyValue { label: "Usage"; value: root.snapshot.cpu-percent >= 0 ? format-percent(root.snapshot.cpu-percent) : "Not reported"; }
+                    UsageBar { percent: clamp(root.snapshot.cpu-percent, 0, 100); }
+                }
+
+                Card {
+                    colspan: 2;
+                    heading: "MEMORY";
+                    KeyValue { label: "Usage"; value: root.snapshot.memory-percent >= 0 ? format-percent(root.snapshot.memory-percent) : "Not reported"; }
+                    UsageBar { percent: clamp(root.snapshot.memory-percent, 0, 100); }
+                    KeyValue { label: "Used / Total"; value: root.snapshot.memory-used-bytes + " / " + root.snapshot.memory-total-bytes; }
+                }
+
+                Card {
+                    heading: "DISK ACTIVITY";
+                    KeyValue { label: "Read /s"; value: root.snapshot.disk-read-bytes; }
+                    KeyValue { label: "Write /s"; value: root.snapshot.disk-write-bytes; }
+                }
+
+                Card {
+                    heading: "BATTERY";
+                    if root.snapshot.battery-charging: Text {
+                        text: "Charging";
+                        color: Theme.healthy;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    if root.snapshot.battery-percent >= 0 && !root.snapshot.battery-charging: Text {
+                        text: "On battery";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    if root.snapshot.battery-percent < 0: Text {
+                        text: "No battery detected.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                    }
+                    if root.snapshot.battery-percent >= 0: UsageBar { percent: clamp(root.snapshot.battery-percent, 0, 100); invert: true; }
+                    if root.snapshot.battery-percent >= 0: KeyValue { label: "Charge"; value: format-percent(root.snapshot.battery-percent); }
+                    if root.snapshot.battery-time-remaining >= 0: KeyValue { label: "Time remaining"; value: root.snapshot.battery-time-remaining + " min"; }
+                }
+            }
+
+            // ----- Top processes -----
+            Card {
+                heading: "TOP PROCESSES";
+                if root.processes.length == 0: Text {
+                    text: "Process information not available on this platform.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for proc in root.processes: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text { text: proc.name; color: Theme.text; font-size: Theme.font-body; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: proc.memory-bytes; color: Theme.text-muted; font-size: Theme.font-caption; width: 80px; horizontal-alignment: end; }
+                    Text { text: format-percent(proc.cpu-percent); color: Theme.text-faint; font-size: Theme.font-caption; width: 50px; horizontal-alignment: end; }
+                    UsageBar { width: 80px; height: 6px; percent: clamp(proc.cpu-percent, 0, 100); }
+                    Rectangle {
+                        width: proc.sleeping ? 84px : 72px;
+                        height: 32px;
+                        border-radius: Theme.radius-control;
+                        background: proc.sleeping ? Theme.accent : sleep-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: (proc.sleeping ? "Resume " : "Sleep ") + proc.name;
+                        Text {
+                            text: proc.sleeping ? "Resume" : "Sleep";
+                            color: proc.sleeping ? white : Theme.text;
+                            font-size: Theme.font-caption;
+                            font-weight: proc.sleeping ? 700 : 400;
+                        }
+                        sleep-btn := TouchArea {
+                            enabled: !root.refreshing;
+                            clicked => {
+                                root.sleep-pid = proc.pid;
+                                root.toggle-sleep();
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

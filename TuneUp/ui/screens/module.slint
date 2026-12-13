@@ -1,0 +1,44 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge } from "../components/card.slint";
+import { NavItem } from "../models.slint";
+
+// Honest status page for modules that are not built yet.
+export component ModuleScreen inherits Rectangle {
+    in property <NavItem> item;
+
+    property <string> status: item.availability == 2 ? "Guidance only on this platform"
+        : item.availability == 3 ? "Not available on this platform"
+        : "Not implemented yet";
+    property <int> kind: item.availability == 3 ? 3 : item.availability == 2 ? 2 : 0;
+
+    Flickable {
+        VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: root.item.title; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                Text { text: root.item.summary; color: Theme.text-muted; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            Card {
+                heading: "STATUS";
+                HorizontalLayout { alignment: start; Badge { text: root.status; kind: root.kind; } }
+                if root.item.note != "": Text {
+                    text: root.item.note;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.item.availability == 1: Text {
+                    text: "This module is planned for a later phase. Nothing here performs any action yet.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}
