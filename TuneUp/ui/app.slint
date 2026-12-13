@@ -447,23 +447,21 @@ export component MainWindow inherits Window {
                             }
                             Rectangle { horizontal-stretch: 1; height: 1px; background: transparent; }
                             Rectangle {
-                                width: 44px;
+                                width: 32px;
                                 height: 44px;
-                                border-radius: 6px;
                                 background: min-btn.has-hover ? Theme.surface-raised : transparent;
                                 accessible-role: button;
                                 accessible-label: "Minimize";
-                                Text { text: "–"; color: Theme.text-muted; font-size: 15px; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+                                Text { text: "−"; color: Theme.text-muted; font-size: 20px; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
                                 min-btn := TouchArea { clicked => { root.minimize-window(); } }
                             }
                             Rectangle {
-                                width: 44px;
+                                width: 32px;
                                 height: 44px;
-                                border-radius: 6px;
                                 background: close-btn.has-hover ? Theme.critical : transparent;
                                 accessible-role: button;
                                 accessible-label: "Close";
-                                Text { text: "✕"; color: close-btn.has-hover ? white : Theme.text-muted; font-size: 13px; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+                                Text { text: "×"; color: close-btn.has-hover ? white : Theme.text-muted; font-size: 22px; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
                                 close-btn := TouchArea { clicked => { root.close-window(); } }
                             }
                         }
