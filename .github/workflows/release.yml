@@ -41,7 +41,7 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist | Out-Null
-          Get-ChildItem target/release/bundle -Recurse -Include *.exe,*.msi | Copy-Item -Destination dist
+          Get-ChildItem target/release -Recurse -Include *-setup.exe,*.msi | Where-Object { $_.Name -ne 'sparkpc.exe' } | Copy-Item -Destination dist
           Get-ChildItem dist
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
@@ -76,10 +76,10 @@ jobs:
       - name: Build PKG and stage artifacts
         run: |
           mkdir -p dist
-          APP="$(find target/release/bundle -name '*.app' -maxdepth 3 | head -1)"
+          APP="$(find target/release -name '*.app' -maxdepth 4 | head -1)"
           echo "Packaging $APP"
           pkgbuild --component "$APP" --install-location /Applications dist/SparkPC-Tuneup.pkg
-          find target/release/bundle -name '*.dmg' -exec cp {} dist/ \;
+          find target/release -name '*.dmg' -exec cp {} dist/ \;
           ls -la dist
       - name: Upload to release
         if: startsWith(github.ref, 'refs/tags/')
@@ -124,7 +124,7 @@ jobs:
       - name: Stage artifacts
         run: |
           mkdir -p dist
-          find target/release/bundle -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'PKGBUILD' \) -exec cp {} dist/ \; || true
+          find target/release -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'PKGBUILD' \) -exec cp {} dist/ \; || true
           cp target/rpm/*.rpm dist/ || true
           ls -la dist
       - name: Upload to release
