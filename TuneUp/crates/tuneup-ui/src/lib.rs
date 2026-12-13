@@ -315,35 +315,6 @@ pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     // Scan the registry up front (read-only; nothing is deleted).
     window.invoke_scan_registry();
 
-    // Sidebar collapse preference: save on change, restore on launch.
-    {
-        let weak = window.as_weak();
-        window.on_sidebar_preference_changed(move || {
-            let Some(w) = weak.upgrade() else { return };
-            if let Some(dir) = tuneup_platform::data_dir() {
-                if let Ok(storage) = tuneup_storage::Storage::open(&dir.join("tuneup.sqlite3")) {
-                    let _ = storage.set_setting(
-                        "sidebar_collapsed",
-                        if w.get_sidebar_collapsed() { "1" } else { "0" },
-                    );
-                    let _ = storage.set_setting(
-                        "sidebar_manual",
-                        if w.get_sidebar_manual() { "1" } else { "0" },
-                    );
-                }
-            }
-        });
-        if let Some(dir) = tuneup_platform::data_dir() {
-            if let Ok(storage) = tuneup_storage::Storage::open(&dir.join("tuneup.sqlite3")) {
-                if let Ok(Some(v)) = storage.setting("sidebar_collapsed") {
-                    window.set_sidebar_collapsed(v == "1");
-                }
-                if let Ok(Some(v)) = storage.setting("sidebar_manual") {
-                    window.set_sidebar_manual(v == "1");
-                }
-            }
-        }
-    }
     // Scan for broken shortcuts up front (read-only).
     if matches!(platform, Platform::Windows | Platform::Linux) {
         window.invoke_scan_shortcuts();

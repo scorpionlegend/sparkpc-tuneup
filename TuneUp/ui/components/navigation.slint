@@ -26,18 +26,17 @@ export component NavIcon inherits Rectangle {
     if root.icon-id == "settings": Image { source: @image-url("../icons/settings.svg"); width: 20px; height: 20px; colorize: root.tint; }
 }
 
-// Persistent sidebar. `compact` shows only icons (tablet widths).
+// Persistent sidebar. It stays as a collapsed icon rail and only expands
+// while the pointer is hovering over it.
 export component Sidebar inherits Rectangle {
     in property <[NavItem]> items;
-    in property <bool> compact;
     in property <string> version;
     in-out property <int> current;
-    // Manual collapse override (bound to the main window preference).
-    in-out property <bool> collapsed: false;
-    in-out property <bool> manual: false;
+
+    property <bool> expanded: hover-area.has-hover;
 
     background: Theme.surface;
-    width: compact ? 76px : 248px;
+    width: root.expanded ? 248px : 76px;
     animate width { duration: Theme.anim; easing: ease-out; }
 
     Rectangle {
@@ -46,6 +45,9 @@ export component Sidebar inherits Rectangle {
         background: Theme.border;
     }
 
+    // Wraps all content so hovering anywhere inside (including over the
+    // nav buttons) keeps the sidebar expanded.
+    hover-area := TouchArea {
     VerticalLayout {
         padding: 14px;
         spacing: 4px;
@@ -53,7 +55,7 @@ export component Sidebar inherits Rectangle {
         HorizontalLayout {
             height: 56px;
             spacing: 10px;
-            alignment: compact ? center : start;
+            alignment: root.expanded ? start : center;
             Rectangle {
                 width: 32px;
                 height: 32px;
@@ -66,7 +68,7 @@ export component Sidebar inherits Rectangle {
                     height: 32px;
                 }
             }
-            if !compact: Text {
+            if root.expanded: Text {
                 text: "SparkPC - Tuneup";
                 color: Theme.text;
                 font-size: 20px;
@@ -76,6 +78,7 @@ export component Sidebar inherits Rectangle {
         }
 
         Flickable {
+            vertical-stretch: 1;
             content-height: list.preferred-height;
             list := VerticalLayout {
                 spacing: 4px;
@@ -99,12 +102,12 @@ export component Sidebar inherits Rectangle {
                         padding-left: 14px;
                         padding-right: 14px;
                         spacing: 12px;
-                        alignment: root.compact ? center : start;
+                        alignment: root.expanded ? start : center;
                         NavIcon {
                             icon-id: item.id;
                             tint: i == root.current ? Theme.accent : Theme.text-faint;
                         }
-                        if !root.compact: Text {
+                        if root.expanded: Text {
                             text: item.title;
                             color: i == root.current ? Theme.text : Theme.text-muted;
                             font-size: Theme.font-body;
@@ -117,8 +120,14 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        // Settings is pinned to the bottom of the sidebar, apart from the
-        // scrollable module list (page index = items.length).
+        if root.expanded: Text {
+            text: "v" + root.version;
+            color: Theme.text-faint;
+            font-size: Theme.font-caption;
+        }
+
+        // Settings is pinned to the very bottom of the sidebar, apart from
+        // the scrollable module list (page index = items.length).
         Rectangle {
             height: 42px;
             border-radius: Theme.radius-control;
@@ -139,12 +148,12 @@ export component Sidebar inherits Rectangle {
                 padding-left: 14px;
                 padding-right: 14px;
                 spacing: 12px;
-                alignment: root.compact ? center : start;
+                alignment: root.expanded ? start : center;
                 NavIcon {
                     icon-id: "settings";
                     tint: root.current >= root.items.length ? Theme.accent : Theme.text-faint;
                 }
-                if !root.compact: Text {
+                if root.expanded: Text {
                     text: "Settings";
                     color: root.current >= root.items.length ? Theme.text : Theme.text-muted;
                     font-size: Theme.font-body;
@@ -154,42 +163,7 @@ export component Sidebar inherits Rectangle {
             }
             settings-btn := TouchArea { clicked => { root.current = root.items.length; } }
         }
-
-        HorizontalLayout {
-            spacing: Theme.space-s;
-            alignment: root.compact ? center : start;
-            Rectangle {
-                width: 36px;
-                height: 36px;
-                border-radius: Theme.radius-control;
-                background: toggle-btn.has-hover ? Theme.surface-raised : transparent;
-                accessible-role: button;
-                accessible-label: root.compact ? "Expand sidebar" : "Collapse sidebar";
-                Text {
-                    text: root.compact ? "›" : "‹";
-                    color: Theme.text-muted;
-                    font-size: 20px;
-                }
-                toggle-btn := TouchArea {
-                    clicked => {
-                        root.manual = true;
-                        root.collapsed = !root.compact;
-                    }
-                }
-            }
-            if !root.compact: Text {
-                text: "Collapse";
-                color: Theme.text-muted;
-                font-size: Theme.font-body;
-                vertical-alignment: center;
-            }
-        }
-
-        if !compact: Text {
-            text: "v" + root.version;
-            color: Theme.text-faint;
-            font-size: Theme.font-caption;
-        }
+    }
     }
 }
 

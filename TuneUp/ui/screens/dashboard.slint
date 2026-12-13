@@ -1,7 +1,8 @@
 import { Theme } from "../styles/theme.slint";
 import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
 import { NavIcon } from "../components/navigation.slint";
-import { DashboardData, Metric, HealthSummary } from "../models.slint";
+import { DashboardData, Metric, HealthSummary, ScanData } from "../models.slint";
+import { ScanCenterContent } from "scan_center.slint";
 
 component UsageCard inherits Card {
     in property <float> percent;
@@ -282,7 +283,13 @@ export component DashboardScreen inherits Rectangle {
     in property <bool> show-startup: true;
     in property <bool> show-registry: true;
 
-    callback open-scan();
+    // Scan Center content is embedded in this overview page.
+    in property <ScanData> scan;
+    in property <bool> scanning;
+    in property <float> scan-progress;
+    in property <string> scan-step;
+    callback begin-scan();
+    callback cancel-scan();
     callback refresh();
     callback open-junk();
     callback open-drivers();
@@ -341,14 +348,29 @@ export component DashboardScreen inherits Rectangle {
                     width: 110px;
                     height: 40px;
                     border-radius: Theme.radius-control;
-                    background: rescan-btn.has-hover ? Theme.surface-raised : Theme.surface;
-                    border-width: 1px;
+                    background: root.scanning ? Theme.surface : rescan-btn.has-hover ? Theme.accent-hover : Theme.accent;
+                    border-width: root.scanning ? 1px : 0px;
                     border-color: Theme.border;
                     accessible-role: button;
-                    accessible-label: "Open Scan Center";
-                    Text { text: "Re-scan"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
-                    rescan-btn := TouchArea { clicked => { root.open-scan(); } }
+                    accessible-label: root.scanning ? "Cancel scan" : "Start scan";
+                    Text {
+                        text: root.scanning ? "Cancel" : "Start scan";
+                        color: root.scanning ? Theme.text : white;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    rescan-btn := TouchArea {
+                        clicked => { if (root.scanning) { root.cancel-scan(); } else { root.begin-scan(); } }
+                    }
                 }
+            }
+
+            // Scan progress and results, previously the Scan Center page.
+            ScanCenterContent {
+                data: root.scan;
+                scanning: root.scanning;
+                progress: root.scan-progress;
+                step: root.scan-step;
             }
 
             Card {

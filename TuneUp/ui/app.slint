@@ -2,7 +2,6 @@ import { Theme } from "styles/theme.slint";
 import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption } from "models.slint";
 import { Sidebar, BottomNav } from "components/navigation.slint";
 import { DashboardScreen } from "screens/dashboard.slint";
-import { ScanCenterScreen } from "screens/scan_center.slint";
 import { JunkCleanerScreen } from "screens/junk_cleaner.slint";
 import { PerformanceScreen } from "screens/performance.slint";
 import { StartupManagerScreen } from "screens/startup_manager.slint";
@@ -369,38 +368,24 @@ export component MainWindow inherits Window {
     callback settings-auto-clean-apply();
     callback settings-check-updates();
     callback settings-install-update();
-    // Sidebar collapse preference (manual override wins over auto width rules).
-    in-out property <bool> sidebar-collapsed: false;
-    in-out property <bool> sidebar-manual: false;
-    callback sidebar-preference-changed();
     in-out property <int> current-page: 0;
     // Hub navigation: each sidebar entry groups related tools, and the
     // hub's sub-tabs select which tool is shown.
     in property <[NavItem]> modules;
-    in-out property <int> dashboard-sub: 0;
     in-out property <int> junk-sub: 0;
     in-out property <int> programs-sub: 0;
     in-out property <int> optimize-sub: 0;
     in-out property <int> data-sub: 0;
     in-out property <int> system-sub: 0;
-    property <[string]> hub-labels: root.current-page == 0 ? ["Overview", "Scan Center"] : root.current-page == 1 ? ["Junk Cleaner", "Registry", "Privacy"] : root.current-page == 2 ? ["Software", "Startup"] : root.current-page == 3 ? ["Disk Analyzer", "Performance"] : root.current-page == 4 ? ["Duplicates", "Maintenance"] : root.current-page == 6 ? ["Network", "Crashes", "Battery"] : [];
-    property <int> hub-sub-current: root.current-page == 0 ? root.dashboard-sub : root.current-page == 1 ? root.junk-sub : root.current-page == 2 ? root.programs-sub : root.current-page == 3 ? root.optimize-sub : root.current-page == 4 ? root.data-sub : root.current-page == 6 ? root.system-sub : 0;
-    property <bool> hub-tabs-visible: root.current-page < root.nav-items.length && root.current-page != 5;
+    property <[string]> hub-labels: root.current-page == 1 ? ["Junk Cleaner", "Registry", "Privacy"] : root.current-page == 2 ? ["Software", "Startup"] : root.current-page == 3 ? ["Disk Analyzer", "Performance"] : root.current-page == 4 ? ["Duplicates", "Maintenance"] : root.current-page == 6 ? ["Network", "Crashes", "Battery"] : [];
+    property <int> hub-sub-current: root.current-page == 1 ? root.junk-sub : root.current-page == 2 ? root.programs-sub : root.current-page == 3 ? root.optimize-sub : root.current-page == 4 ? root.data-sub : root.current-page == 6 ? root.system-sub : 0;
+    property <bool> hub-tabs-visible: root.current-page > 0 && root.current-page < root.nav-items.length && root.current-page != 5;
 
     // Mobile platforms always use bottom navigation; desktops switch by window width.
     property <bool> bottom-nav: is-mobile-platform || self.width < Theme.breakpoint-tablet;
-    property <bool> compact-sidebar: !bottom-nav && self.width < Theme.breakpoint-desktop;
-    property <bool> effective-sidebar-compact: sidebar-manual ? sidebar-collapsed : compact-sidebar;
-
-    changed sidebar-collapsed => {
-        root.sidebar-preference-changed();
-    }
-
-    changed sidebar-manual => {
-        root.sidebar-preference-changed();
-    }
-
-    property <length> sidebar-width: bottom-nav ? 0px : effective-sidebar-compact ? 76px : 248px;
+    // The sidebar rail is collapsed unless hovered; use its collapsed width
+    // for the dashboard's wide/narrow decision.
+    property <length> sidebar-width: bottom-nav ? 0px : 76px;
 
     VerticalLayout {
         x: 0;
@@ -411,9 +396,6 @@ export component MainWindow inherits Window {
             if !root.bottom-nav: Sidebar {
                 items: root.nav-items;
                 version: root.app-version;
-                compact: root.effective-sidebar-compact;
-                collapsed <=> root.sidebar-collapsed;
-                manual <=> root.sidebar-manual;
                 current <=> root.current-page;
             }
 
@@ -429,7 +411,6 @@ export component MainWindow inherits Window {
                         labels: root.hub-labels;
                         current: root.hub-sub-current;
                         picked(index) => {
-                            if root.current-page == 0 { root.dashboard-sub = index; }
                             if root.current-page == 1 { root.junk-sub = index; }
                             if root.current-page == 2 { root.programs-sub = index; }
                             if root.current-page == 3 { root.optimize-sub = index; }
@@ -440,7 +421,7 @@ export component MainWindow inherits Window {
                 }
                 Rectangle {
                 vertical-stretch: 1;
-                if root.current-page == 0 && root.dashboard-sub == 0: DashboardScreen {
+                if root.current-page == 0: DashboardScreen {
                     data: root.dashboard;
                     refreshing: root.refreshing;
                     refresh => { root.refresh(); }
@@ -466,7 +447,12 @@ export component MainWindow inherits Window {
                     show-software: root.dashboard-show-software;
                     show-startup: root.dashboard-show-startup;
                     show-registry: root.dashboard-show-registry;
-                    open-scan => { root.current-page = 0; root.dashboard-sub = 1; }
+                    scan: root.scan;
+                    scanning: root.scanning;
+                    scan-progress: root.scan-progress;
+                    scan-step: root.scan-step;
+                    begin-scan => { root.start-scan(); }
+                    cancel-scan => { root.cancel-scan(); }
                     open-junk => { root.current-page = 1; root.junk-sub = 0; }
                     open-drivers => { root.current-page = 5; }
                     open-privacy => { root.current-page = 1; root.junk-sub = 2; }
@@ -474,14 +460,6 @@ export component MainWindow inherits Window {
                     open-startup => { root.current-page = 2; root.programs-sub = 1; }
                     open-maintenance => { root.current-page = 4; root.data-sub = 1; }
                     open-registry => { root.current-page = 1; root.junk-sub = 1; }
-                }
-                if root.current-page == 0 && root.dashboard-sub == 1: ScanCenterScreen {
-                    data: root.scan;
-                    scanning: root.scanning;
-                    progress: root.scan-progress;
-                    step: root.scan-step;
-                    begin => { root.start-scan(); }
-                    cancel => { root.cancel-scan(); }
                 }
                 if root.current-page == 1 && root.junk-sub == 0: JunkCleanerScreen {
                     categories: root.cleaner-categories;
@@ -527,7 +505,7 @@ export component MainWindow inherits Window {
                     clean-shortcuts => { root.clean-shortcuts(); }
                     toggle-shortcut => { root.toggle-shortcut(); }
                     select-all-shortcuts => { root.select-all-shortcuts(); }
-                    open-dashboard => { root.current-page = 0; root.dashboard-sub = 0; }
+                    open-dashboard => { root.current-page = 0; }
                     open-registry => { root.current-page = 1; root.junk-sub = 1; }
                     open-privacy => { root.current-page = 1; root.junk-sub = 2; }
                 }
@@ -591,7 +569,7 @@ export component MainWindow inherits Window {
                     toggle-auto-update => { root.toggle-software-auto-update(); }
                     open-performance => { root.current-page = 3; root.optimize-sub = 1; }
                     open-maintenance => { root.current-page = 4; root.data-sub = 1; }
-                    open-dashboard => { root.current-page = 0; root.dashboard-sub = 0; }
+                    open-dashboard => { root.current-page = 0; }
                 }
                 if root.current-page == 5 && root.drivers-supported: DriversScreen {
                     entries: root.drivers-devices;
