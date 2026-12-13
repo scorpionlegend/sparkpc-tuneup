@@ -1,0 +1,79 @@
+import { Theme } from "../styles/theme.slint";
+
+export component Card inherits Rectangle {
+    in property <string> heading;
+    background: Theme.surface;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.border;
+    min-height: 80px;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: Theme.space-m;
+        if root.heading != "": Text {
+            text: root.heading;
+            color: Theme.text-muted;
+            font-size: Theme.font-caption;
+            font-weight: 600;
+            letter-spacing: 1px;
+        }
+        @children
+    }
+}
+
+// Bar coloured by load: <75 healthy, <90 warning, otherwise critical.
+export component UsageBar inherits Rectangle {
+    in property <float> percent;
+    in property <bool> invert; // true when a high value is good (e.g. battery charge)
+    property <float> load: invert ? 100 - percent : percent;
+    height: 8px;
+    border-radius: 4px;
+    background: Theme.surface-raised;
+    Rectangle {
+        x: 0;
+        width: parent.width * clamp(root.percent, 0, 100) / 100;
+        height: parent.height;
+        border-radius: 4px;
+        background: root.load < 75 ? Theme.healthy : root.load < 90 ? Theme.warning : Theme.critical;
+        animate width { duration: 300ms; easing: ease-out; }
+    }
+}
+
+export component KeyValue inherits HorizontalLayout {
+    in property <string> label;
+    in property <string> value;
+    spacing: Theme.space-m;
+    Text {
+        text: root.label;
+        color: Theme.text-muted;
+        font-size: Theme.font-body;
+        width: 96px;
+        vertical-alignment: center;
+    }
+    Text {
+        text: root.value;
+        color: Theme.text;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+        horizontal-stretch: 1;
+    }
+}
+
+// kind: 0 neutral, 1 healthy, 2 warning, 3 critical
+export component Badge inherits Rectangle {
+    in property <string> text;
+    in property <int> kind: 0;
+    property <color> tone: kind == 1 ? Theme.healthy : kind == 2 ? Theme.warning : kind == 3 ? Theme.critical : Theme.text-muted;
+    background: tone.with-alpha(0.15);
+    border-radius: 999px;
+    width: label.preferred-width + 20px;
+    height: 26px;
+    label := Text {
+        x: 10px;
+        text: root.text;
+        color: root.tone;
+        font-size: Theme.font-caption;
+        font-weight: 600;
+    }
+}

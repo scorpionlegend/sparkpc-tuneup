@@ -1,0 +1,652 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge, KeyValue, UsageBar } from "../components/card.slint";
+import { DriverDeviceRow, DriverUpdateRow } from "../models.slint";
+
+export component DriversScreen inherits Rectangle {
+    in property <[DriverDeviceRow]> entries;
+    in property <[DriverUpdateRow]> updates;
+    in property <bool> refreshing;
+    in property <bool> searching;
+    in property <bool> installing;
+    in property <bool> online-supported;
+    in property <bool> searched-online;
+    in property <string> status;
+    in property <string> storage-note;
+    in property <DriverUpdateRow> selected-update;
+    in property <int> selected-count;
+    in property <int> offers-total;
+    in property <int> total-devices;
+    in property <int> problem-count;
+
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> search-query: "";
+    in-out property <string> install-id: "";
+    in-out property <string> toggle-id: "";
+    in-out property <string> select-id: "";
+    in-out property <bool> select-all-offers: false;
+
+    callback refresh();
+    callback search();
+    callback check-online();
+    callback install-update();
+    callback toggle-offer();
+    callback select-offer();
+    callback select-all-offers-changed();
+    callback install-selected();
+    callback install-all();
+
+    property <bool> busy: root.refreshing || root.searching || root.installing;
+    // Two-step confirmations (per-update, selected set, and all).
+    property <string> confirm-update-id: "";
+    property <bool> confirm-selected: false;
+    property <bool> confirm-all: false;
+    // Ticks while busy so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.busy;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    changed search-query => {
+        root.search();
+    }
+
+    changed updates => {
+        root.confirm-update-id = "";
+        root.confirm-selected = false;
+        root.confirm-all = false;
+    }
+
+    changed selected-count => {
+        root.confirm-selected = false;
+        root.confirm-all = false;
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Drivers"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Review devices and the drivers they currently use" + (root.online-supported ? ", and scan Windows Update online for newer signed driver updates for your devices." : ".");
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.refreshing ? 124px : 116px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: scan-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.refreshing ? "Scanning devices" : "Scan devices and drivers";
+                    Text {
+                        text: root.refreshing ? "Scanning…" : "Scan devices";
+                        color: root.refreshing ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    scan-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.refresh(); }
+                    }
+                }
+                if root.online-supported: Rectangle {
+                    width: root.searching ? 136px : 148px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: online-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.searching ? "Searching Windows Update online" : "Scan Windows Update online for available drivers";
+                    Text {
+                        text: root.searching ? "Searching…" : "Scan for drivers";
+                        color: root.searching ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    online-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.check-online(); }
+                    }
+                }
+            }
+
+            // ----- Stats -----
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text {
+                            text: root.searched-online ? root.offers-total : "—";
+                            color: Theme.text;
+                            font-size: Theme.font-title;
+                            font-weight: 700;
+                        }
+                        Text { text: "UPDATES FOUND"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.total-devices; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "DEVICES SCANNED"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text {
+                            text: root.problem-count;
+                            color: root.problem-count > 0 ? Theme.critical : Theme.text;
+                            font-size: Theme.font-title;
+                            font-weight: 700;
+                        }
+                        Text { text: "NEED ATTENTION"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+            }
+
+            // ----- Search -----
+            Rectangle {
+                height: 44px;
+                border-radius: Theme.radius-control;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                if root.search-query == "": Text {
+                    x: 12px;
+                    y: 0px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text: "Search devices by name, class, manufacturer, or driver…";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TextInput {
+                    accessible-label: "Search devices";
+                    x: 12px;
+                    y: 0px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text <=> root.search-query;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    single-line: true;
+                }
+            }
+
+            if root.refreshing: Text {
+                text: "Scanning devices" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.searching: Text {
+                text: "Searching Windows Update online" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " This can take a minute.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.installing: Text {
+                text: "Installing driver update" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " Windows may show a security (UAC) prompt — approve it to continue.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.busy: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "The device list is read from this computer (pnputil on Windows, the system device list on Linux). "
+                        + "“Problem” means Windows reports the device is not working properly (see Device Manager for details).";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.online-supported: Text {
+                    text: "Scan for drivers queries Windows Update — Microsoft’s signed driver catalog matched to your exact hardware — "
+                        + "nothing is downloaded from third-party websites. Tick the drivers you want, then Install selected, "
+                        + "use Install all, or open one device and compare Installed vs Available before installing it alone. "
+                        + "Installing runs through Windows Update elevated (you will see a Windows security prompt), and a "
+                        + "reboot may be required afterwards. Compare versions/dates first: an offer is not always newer.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Devices with available updates -----
+            if root.online-supported: Card {
+                heading: "DEVICES WITH AVAILABLE DRIVERS (" + root.offers-total + ")";
+                if root.updates.length == 0 && !root.searching && !root.searched-online: Text {
+                    text: "Not scanned online yet — click Scan for drivers to search Windows Update for signed driver updates for this machine.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.updates.length == 0 && !root.searching && root.searched-online && root.search-query != "": Text {
+                    text: "No available driver updates match your search.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.updates.length == 0 && !root.searching && root.searched-online && root.search-query == "": Text {
+                    text: "Windows Update offers no additional driver updates for this machine right now.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.updates.length > 0: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Rectangle {
+                        width: 20px;
+                        height: 1px;
+                    }
+                    Text {
+                        text: "Device";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "Installed → Available";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                    }
+                }
+                for upd in root.updates: Rectangle {
+                    border-radius: Theme.radius-control;
+                    background: root.selected-update.id == upd.id ? Theme.accent-soft : transparent;
+                    TouchArea {
+                        clicked => {
+                            root.select-id = upd.id;
+                            root.select-offer();
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        TouchArea {
+                            width: 20px;
+                            enabled: !root.busy;
+                            clicked => {
+                                root.toggle-id = upd.id;
+                                root.toggle-offer();
+                            }
+                            Rectangle {
+                                width: 20px;
+                                height: 20px;
+                                y: 2px;
+                                border-radius: Theme.radius-control / 2;
+                                background: upd.selected ? Theme.accent : Theme.surface-raised;
+                                border-width: 1px;
+                                border-color: Theme.border;
+                                animate background { duration: Theme.anim; }
+                                if upd.selected: Text {
+                                    text: "✓";
+                                    color: white;
+                                    font-size: 12px;
+                                    font-weight: 800;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 2px;
+                            Text {
+                                text: upd.device != "" ? upd.device : upd.title;
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                                font-weight: 600;
+                                wrap: word-wrap;
+                            }
+                            Text {
+                                text: upd.versions;
+                                color: Theme.text-muted;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                            if upd.detail != "": Text {
+                                text: upd.detail;
+                                color: Theme.text-faint;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                        Badge {
+                            text: "UPDATE";
+                            kind: 1;
+                        }
+                    }
+                }
+
+                // ----- Selection / bulk install footer -----
+                if root.updates.length > 0: HorizontalLayout {
+                    spacing: Theme.space-m;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.select-all-offers = !root.select-all-offers;
+                            root.select-all-offers-changed();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: root.select-all-offers ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if root.select-all-offers: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.selected-count + " of " + root.offers-total + " selected";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        width: root.confirm-selected ? 172px : 150px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-selected ? Theme.critical.with-alpha(0.18) : sel-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-selected ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-selected ? "Confirm install selected driver updates" : "Install selected driver updates";
+                        Text {
+                            text: root.confirm-selected ? "Confirm install?" : "Install selected";
+                            color: root.confirm-selected ? Theme.critical : root.selected-count == 0 ? Theme.text-faint : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-selected ? 700 : 400;
+                        }
+                        sel-btn := TouchArea {
+                            enabled: !root.busy && root.selected-count > 0;
+                            clicked => {
+                                if (root.confirm-selected) {
+                                    root.confirm-selected = false;
+                                    root.install-selected();
+                                } else {
+                                    root.confirm-selected = true;
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: root.confirm-all ? 172px : 104px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-all ? Theme.critical.with-alpha(0.18) : all-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-all ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-all ? "Confirm install all available driver updates" : "Install all available driver updates";
+                        Text {
+                            text: root.confirm-all ? "Confirm install?" : "Install all";
+                            color: root.confirm-all ? Theme.critical : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-all ? 700 : 400;
+                        }
+                        all-btn := TouchArea {
+                            enabled: !root.busy && root.offers-total > 0;
+                            clicked => {
+                                if (root.confirm-all) {
+                                    root.confirm-all = false;
+                                    root.install-all();
+                                } else {
+                                    root.confirm-all = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ----- Selected driver detail: installed vs available -----
+            if root.online-supported && root.selected-update.title != "": Card {
+                heading: "DRIVER DETAIL";
+                Text {
+                    text: root.selected-update.device != "" ? root.selected-update.device : root.selected-update.title;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 700;
+                    wrap: word-wrap;
+                }
+                if root.selected-update.detail != "": Text {
+                    text: root.selected-update.detail;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-card;
+                        background: Theme.surface-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        VerticalLayout {
+                            padding: Theme.space-m;
+                            spacing: Theme.space-s;
+                            Text { text: "INSTALLED"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                            Text {
+                                text: root.selected-update.installed-version != "" ? root.selected-update.installed-version : "Not reported";
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+                            KeyValue { label: "Date"; value: root.selected-update.installed-date != "" ? root.selected-update.installed-date : "Not reported"; }
+                            KeyValue { label: "Provider"; value: root.selected-update.installed-provider != "" ? root.selected-update.installed-provider : "Not reported"; }
+                            KeyValue { label: "INF"; value: root.selected-update.driver-package != "" ? root.selected-update.driver-package : "Not reported"; }
+                        }
+                    }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: Theme.radius-card;
+                        background: Theme.surface-raised;
+                        border-width: 1px;
+                        border-color: Theme.healthy;
+                        VerticalLayout {
+                            padding: Theme.space-m;
+                            spacing: Theme.space-s;
+                            HorizontalLayout {
+                                spacing: Theme.space-s;
+                                Text { text: "AVAILABLE"; color: Theme.healthy; font-size: Theme.font-caption; font-weight: 600; horizontal-stretch: 1; }
+                                Badge { text: "WINDOWS UPDATE"; kind: 1; }
+                            }
+                            Text {
+                                text: root.selected-update.version != "" ? root.selected-update.version : "Not reported";
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                                font-weight: 700;
+                                wrap: word-wrap;
+                            }
+                            KeyValue { label: "Date"; value: root.selected-update.date != "" ? root.selected-update.date : "Not reported"; }
+                            KeyValue { label: "Provider"; value: root.selected-update.available-provider != "" ? root.selected-update.available-provider : "Not reported"; }
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: root.confirm-update-id == root.selected-update.id ? 172px : 112px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-update-id == root.selected-update.id ? Theme.critical.with-alpha(0.18) : detail-install-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-update-id == root.selected-update.id ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-update-id == root.selected-update.id ? "Confirm install this driver update" : "Install this driver update";
+                        Text {
+                            text: root.confirm-update-id == root.selected-update.id ? "Confirm install?" : "Install";
+                            color: root.confirm-update-id == root.selected-update.id ? Theme.critical : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-update-id == root.selected-update.id ? 700 : 400;
+                        }
+                        detail-install-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => {
+                                if (root.confirm-update-id == root.selected-update.id) {
+                                    root.confirm-update-id = "";
+                                    root.install-id = root.selected-update.id;
+                                    root.install-update();
+                                } else {
+                                    root.confirm-update-id = root.selected-update.id;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ----- All scanned devices -----
+            Card {
+                heading: root.search-query == "" ? "ALL DEVICES (" + root.entries.length + ")" : "DEVICE MATCHES (" + root.entries.length + ")";
+                if root.entries.length == 0 && root.refreshing: Text {
+                    text: "Loading devices…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.refreshing && root.search-query != "": Text {
+                    text: "No devices match your search.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.refreshing && root.search-query == "": Text {
+                    text: "No devices found. Click Scan devices.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length > 0: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text {
+                        text: "Device";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: "Status";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        width: 86px;
+                        horizontal-alignment: end;
+                    }
+                }
+                for entry in root.entries: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.detail; color: Theme.text-muted; font-size: Theme.font-caption; wrap: word-wrap; }
+                        Text { text: entry.driver; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Badge {
+                        text: entry.status == "" ? "Unknown" : entry.status;
+                        kind: entry.kind;
+                    }
+                }
+            }
+
+            // ----- Guidance where online updates are not available -----
+            if !root.online-supported: Card {
+                heading: "INSTALLING DRIVERS";
+                Text {
+                    text: "Online driver updates are not available on this operating system in SparkPC. "
+                        + "Install kernel and device drivers through your distribution’s package manager or "
+                        + "“Additional Drivers”/Software tool, then reboot if prompted. The device scan above is read-only.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+        }
+    }
+}

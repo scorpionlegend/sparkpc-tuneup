@@ -1,0 +1,203 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge, KeyValue, UsageBar } from "../components/card.slint";
+import { NetworkAdapterRow, NetworkCheckRow } from "../models.slint";
+
+export component NetworkScreen inherits Rectangle {
+    in property <[NetworkAdapterRow]> adapters;
+    in property <[NetworkCheckRow]> checks;
+    in property <bool> running;
+    in property <bool> flushing;
+    in property <string> status;
+    in property <string> storage-note;
+
+    callback run-checks();
+    callback flush-dns();
+
+    property <bool> busy: root.running || root.flushing;
+    // Ticks while busy so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.busy;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Network"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Check your connection: adapters and IPs, default gateway reachability, DNS resolution, and internet latency.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.flushing ? 140px : 116px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: flush-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.flushing ? "Flushing DNS cache" : "Flush DNS cache";
+                    Text {
+                        text: root.flushing ? "Flushing…" : "Flush DNS";
+                        color: root.flushing ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    flush-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.flush-dns(); }
+                    }
+                }
+                Rectangle {
+                    width: root.running ? 140px : 130px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: run-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.running ? "Running network checks" : "Run network checks";
+                    Text {
+                        text: root.running ? "Running…" : "Run checks";
+                        color: root.running ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    run-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.run-checks(); }
+                    }
+                }
+            }
+
+            if root.running: Text {
+                text: "Running checks" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " Gateway ping, DNS lookup and TCP connects can take a few seconds.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.flushing: Text {
+                text: "Flushing DNS cache" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.busy: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "ERROR";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "Adapters/IPs/DNS come from the operating system. The gateway check pings your default gateway "
+                        + "(ICMP, 3 tries). DNS resolution times an example.com lookup, and internet latency is the average "
+                        + "TCP connect time to example.com:443 — a real connection measurement, not an ICMP ping to the "
+                        + "internet. Flush DNS clears only the local DNS cache; it changes no settings.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Checks -----
+            Card {
+                heading: "CHECKS (" + root.checks.length + ")";
+                if root.checks.length == 0 && root.running: Text {
+                    text: "Running checks…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.checks.length == 0 && !root.running: Text {
+                    text: "No checks run yet — click Run checks.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for check in root.checks: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: check.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: check.detail; color: Theme.text-muted; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Badge {
+                        text: check.label;
+                        kind: check.kind;
+                    }
+                }
+            }
+
+            // ----- Adapters -----
+            Card {
+                heading: "NETWORK ADAPTERS (" + root.adapters.length + ")";
+                if root.adapters.length == 0 && root.running: Text {
+                    text: "Loading adapters…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.adapters.length == 0 && !root.running: Text {
+                    text: "No adapters reported. Click Run checks.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for adapter in root.adapters: VerticalLayout {
+                    spacing: 2px;
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Text {
+                            text: adapter.name;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            horizontal-stretch: 1;
+                            wrap: word-wrap;
+                        }
+                        if adapter.detail != "": Text {
+                            text: adapter.detail;
+                            color: Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                        }
+                    }
+                    KeyValue { label: "IPv4"; value: adapter.ipv4; }
+                    KeyValue { label: "Gateway"; value: adapter.gateway; }
+                    KeyValue { label: "DNS servers"; value: adapter.dns; }
+                }
+            }
+        }
+    }
+}

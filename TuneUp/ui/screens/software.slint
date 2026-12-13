@@ -1,0 +1,728 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, UsageBar } from "../components/card.slint";
+import { NavIcon } from "../components/navigation.slint";
+import { ProgramUpgradeRow, SoftwareRow } from "../models.slint";
+
+export component SoftwareScreen inherits Rectangle {
+    in property <[SoftwareRow]> entries;
+    in property <[SoftwareRow]> preview;
+    in property <[ProgramUpgradeRow]> updates;
+    in property <bool> refreshing;
+    in property <bool> checking-updates;
+    in property <bool> updating;
+    in property <bool> uninstalling;
+    in property <bool> online-supported;
+    in property <bool> searched-updates;
+    in property <string> status;
+    in property <string> storage-note;
+    in property <string> last-scan;
+
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> search-query: "";
+    in-out property <string> update-id: "";
+    in-out property <string> uninstall-id: "";
+    in-out property <string> sort-id: "name";
+    in-out property <bool> auto-update: false;
+
+    callback refresh();
+    callback search();
+    callback check-updates();
+    callback update-program();
+    callback update-all();
+    callback uninstall-program();
+    callback sort-changed();
+    callback toggle-auto-update();
+    callback open-performance();
+    callback open-maintenance();
+    callback open-dashboard();
+
+    property <string> selected-subtab: "uninstaller";
+    property <bool> show-how: false;
+
+    property <bool> busy: root.refreshing || root.checking-updates || root.updating || root.uninstalling;
+    property <string> confirm-update-id: "";
+    property <bool> confirm-all: false;
+    property <string> confirm-uninstall-id: "";
+    // Ticks while busy so the status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.busy;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    changed updates => {
+        root.confirm-update-id = "";
+        root.confirm-all = false;
+    }
+
+    changed entries => {
+        root.confirm-uninstall-id = "";
+    }
+
+    changed search-query => {
+        root.search();
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Rectangle {
+                    width: 36px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: back-btn.has-hover ? Theme.surface-raised : transparent;
+                    accessible-role: button;
+                    accessible-label: "Back to Dashboard";
+                    Text { text: "‹"; color: Theme.text-muted; font-size: 24px; }
+                    back-btn := TouchArea { clicked => { root.open-dashboard(); } }
+                }
+                NavIcon {
+                    icon-id: "dashboard";
+                    tint: Theme.text-faint;
+                    y: 10px;
+                }
+                Text {
+                    text: "›";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Manage programs";
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    y: 8px;
+                    border-radius: 12px;
+                    background: transparent;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "About managing programs";
+                    Text { text: "i"; color: Theme.text-muted; font-size: Theme.font-caption; font-weight: 700; }
+                    info-btn := TouchArea {
+                        clicked => {
+                            root.show-how = !root.show-how;
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 1px;
+                    background: transparent;
+                }
+                if root.last-scan != "": Text {
+                    text: "Last scan: " + root.last-scan;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: root.refreshing ? 132px : root.entries.length > 0 ? 104px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.refreshing ? "Refreshing software list" : "Re-scan software list";
+                    Text {
+                        text: root.refreshing ? "Refreshing…" : root.entries.length > 0 ? "RE-SCAN" : "Refresh";
+                        color: root.refreshing ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: root.entries.length > 0 ? 600 : 400;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.refresh(); }
+                    }
+                }
+            }
+
+            // ----- Sub-tabs -----
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Rectangle {
+                    width: 172px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.selected-subtab == "updater" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "software"; tint: root.selected-subtab == "updater" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Software Updater"; color: root.selected-subtab == "updater" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "updater" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.selected-subtab == "updater": Rectangle {
+                        y: 36px;
+                        height: 2px;
+                        background: Theme.healthy;
+                    }
+                    TouchArea { clicked => { root.selected-subtab = "updater"; } }
+                }
+                Rectangle {
+                    width: 132px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.selected-subtab == "sleep" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "performance"; tint: root.selected-subtab == "sleep" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Sleep Mode"; color: root.selected-subtab == "sleep" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "sleep" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.selected-subtab == "sleep": Rectangle {
+                        y: 36px;
+                        height: 2px;
+                        background: Theme.healthy;
+                    }
+                    TouchArea { clicked => { root.selected-subtab = "sleep"; } }
+                }
+                Rectangle {
+                    width: 176px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.selected-subtab == "simulator" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "duplicates"; tint: root.selected-subtab == "simulator" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Uninstall Simulator"; color: root.selected-subtab == "simulator" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "simulator" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.selected-subtab == "simulator": Rectangle {
+                        y: 36px;
+                        height: 2px;
+                        background: Theme.healthy;
+                    }
+                    TouchArea { clicked => { root.selected-subtab = "simulator"; } }
+                }
+                Rectangle {
+                    width: 156px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.selected-subtab == "uninstaller" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "junk-cleaner"; tint: root.selected-subtab == "uninstaller" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "App Uninstaller"; color: root.selected-subtab == "uninstaller" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "uninstaller" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.selected-subtab == "uninstaller": Rectangle {
+                        y: 36px;
+                        height: 2px;
+                        background: Theme.healthy;
+                    }
+                    TouchArea { clicked => { root.selected-subtab = "uninstaller"; } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.selected-subtab == "updater" ? "Update installed programs with winget." : root.selected-subtab == "sleep" ? "Pause background apps from the Performance tab." : root.selected-subtab == "simulator" ? "Preview an app’s install folder and uninstaller before removing it." : "Completely uninstall unwanted programs and apps.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                if root.online-supported: Text {
+                    text: "Auto-Update";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
+                if root.online-supported: Rectangle {
+                    width: 44px;
+                    height: 24px;
+                    y: 8px;
+                    border-radius: 999px;
+                    background: root.auto-update ? Theme.accent : Theme.surface-raised;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: switch;
+                    accessible-label: "Auto-Update programs during scheduled maintenance";
+                    accessible-checked: root.auto-update;
+                    knob := Rectangle {
+                        x: root.auto-update ? 20px : 0px;
+                        width: 20px;
+                        height: 20px;
+                        border-radius: 999px;
+                        background: white;
+                        animate x { duration: Theme.anim; }
+                    }
+                    TouchArea {
+                        enabled: !root.busy;
+                        clicked => {
+                            root.auto-update = !root.auto-update;
+                            root.toggle-auto-update();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 36px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: gear-btn.has-hover ? Theme.surface-raised : transparent;
+                    accessible-role: button;
+                    accessible-label: "Maintenance schedule";
+                    NavIcon {
+                        icon-id: "maintenance";
+                        tint: Theme.text-muted;
+                        x: 8px;
+                        y: 10px;
+                    }
+                    gear-btn := TouchArea { clicked => { root.open-maintenance(); } }
+                }
+            }
+
+            // ----- Search -----
+            Rectangle {
+                height: 44px;
+                border-radius: Theme.radius-control;
+                background: Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                if root.search-query == "": Text {
+                    x: 12px;
+                    y: 0px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text: "Search by name, publisher, version, or location…";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    overflow: elide;
+                }
+                TextInput {
+                    accessible-label: "Search installed software";
+                    x: 12px;
+                    y: 0px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text <=> root.search-query;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    single-line: true;
+                }
+            }
+
+            if root.refreshing: Text {
+                text: "Refreshing software list" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.checking-updates: Text {
+                text: "Checking winget for program updates" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " This can take a minute.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.updating: Text {
+                text: "Updating programs" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " Installers may open their own windows.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.uninstalling: Text {
+                text: "Running the program’s uninstaller" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " Windows may show a security (UAC) prompt — approve it to continue.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.busy: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "ERROR";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            if root.show-how: Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "SparkPC lists what the operating system reports as installed. Sizes are as reported by the OS "
+                        + "(for example, Windows EstimatedSize) and may differ from the actual folder size; "
+                        + "“Not reported” means the OS did not provide that value. Uninstall runs the program’s own "
+                        + "uninstaller elevated (Windows may show a UAC prompt). Program updates come from winget "
+                        + "(the Windows Package Manager sources for this machine) — no other download sites are used.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Sleep Mode (lives in Performance) -----
+            if root.selected-subtab == "sleep": Card {
+                heading: "SLEEP MODE";
+                Text {
+                    text: "Sleep temporarily suspends a background app so it stops using CPU and memory without closing it. SparkPC will never sleep a foreground/windowed app, a system process, or itself — and you can resume any app at any time. Open Performance to see your top processes and sleep the heavy ones.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 170px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: perf-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: "Open Performance tab";
+                        Text { text: "Open Performance"; color: Theme.text; font-size: Theme.font-body; }
+                        perf-btn := TouchArea { clicked => { root.open-performance(); } }
+                    }
+                }
+            }
+
+            // ----- Uninstall preview -----
+            if root.selected-subtab == "simulator": Card {
+                heading: "UNINSTALL PREVIEW";
+                Text {
+                    text: "Before you uninstall, preview where each program lives and which uninstaller Windows will run. A real uninstaller can still leave files or registry entries behind afterwards — check Storage, Registry and Maintenance after removing something.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.entries.length == 0: Text {
+                    text: "No installed applications loaded yet — open App Uninstaller and refresh first.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.preview.length == 0 && root.entries.length > 0: Text {
+                    text: "No programs with a reported uninstaller were found.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                for entry in root.preview: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.location; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                        Text { text: entry.publisher != "" ? entry.publisher : "Publisher not reported"; color: Theme.text-muted; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Text {
+                        text: entry.size;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        width: 80px;
+                        horizontal-alignment: end;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+
+            // ----- Available program updates (winget) -----
+            if root.online-supported && root.selected-subtab == "updater": Card {
+                heading: "UPDATES AVAILABLE (" + root.updates.length + ")";
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: root.checking-updates ? 136px : 150px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: check-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.checking-updates ? "Checking for updates" : "Check winget for program updates";
+                        Text {
+                            text: root.checking-updates ? "Checking…" : "Check for updates";
+                            color: root.checking-updates ? Theme.text-muted : Theme.text;
+                            font-size: Theme.font-body;
+                        }
+                        check-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => { root.check-updates(); }
+                        }
+                    }
+                }
+                if root.updates.length == 0 && root.checking-updates: Text {
+                    text: "Checking winget for updates…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.updates.length == 0 && !root.checking-updates && !root.searched-updates: Text {
+                    text: "Not checked yet — click Check for updates to query winget online.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.updates.length == 0 && !root.checking-updates && root.searched-updates: Text {
+                    text: "Everything winget knows about is up to date. Programs installed outside winget sources may still have updates from their publishers.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.updates.length > 0: HorizontalLayout {
+                    alignment: end;
+                    Rectangle {
+                        width: root.confirm-all ? 172px : 116px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-all ? Theme.critical.with-alpha(0.18) : update-all-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-all ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-all ? "Confirm update all programs" : "Update all programs";
+                        Text {
+                            text: root.confirm-all ? "Confirm update all?" : "Update all";
+                            color: root.confirm-all ? Theme.critical : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-all ? 700 : 400;
+                        }
+                        update-all-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => {
+                                if (root.confirm-all) {
+                                    root.confirm-all = false;
+                                    root.update-all();
+                                } else {
+                                    root.confirm-all = true;
+                                }
+                            }
+                        }
+                    }
+                }
+                for upd in root.updates: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: upd.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text {
+                            text: upd.current + " → " + upd.available;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text { text: upd.source; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Rectangle {
+                        width: root.confirm-update-id == upd.id ? 150px : 92px;
+                        height: 36px;
+                        y: 2px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-update-id == upd.id ? Theme.critical.with-alpha(0.18) : upd-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-update-id == upd.id ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-update-id == upd.id ? "Confirm update " + upd.name : "Update " + upd.name;
+                        Text {
+                            text: root.confirm-update-id == upd.id ? "Confirm update?" : "Update";
+                            color: root.confirm-update-id == upd.id ? Theme.critical : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-update-id == upd.id ? 700 : 400;
+                        }
+                        upd-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => {
+                                if (root.confirm-update-id == upd.id) {
+                                    root.confirm-update-id = "";
+                                    root.update-id = upd.id;
+                                    root.update-program();
+                                } else {
+                                    root.confirm-update-id = upd.id;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ----- Installed software list -----
+            if root.selected-subtab == "uninstaller": Card {
+                heading: root.search-query == "" ? "INSTALLED SOFTWARE (" + root.entries.length + ")" : "MATCHES (" + root.entries.length + ")";
+                if root.entries.length == 0 && root.refreshing: Text {
+                    text: "Loading installed software…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.refreshing && root.search-query != "": Text {
+                    text: "No installed applications match your search.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.refreshing && root.search-query == "": Text {
+                    text: "No installed applications found.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                // Column titles, aligned with the rows below. Installed and
+                // Space used are sort toggles.
+                if root.entries.length > 0: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Rectangle {
+                        width: 32px;
+                        height: 1px;
+                    }
+                    Text {
+                        text: "Application";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                    }
+                    Rectangle {
+                        width: 110px;
+                        height: 22px;
+                        accessible-role: button;
+                        accessible-label: "Sort by installed date";
+                        Text {
+                            text: root.sort-id == "installed" ? "Installed ↓" : "Installed";
+                            color: root.sort-id == "installed" ? Theme.text : Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            font-weight: 600;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.sort-id = "installed";
+                                root.sort-changed();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 96px;
+                        height: 22px;
+                        accessible-role: button;
+                        accessible-label: "Sort by space used";
+                        Text {
+                            x: 0px;
+                            width: parent.width;
+                            text: root.sort-id == "size" ? "Space used ↓" : "Space used";
+                            color: root.sort-id == "size" ? Theme.text : Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            font-weight: 600;
+                            horizontal-alignment: end;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.sort-id = "size";
+                                root.sort-changed();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 104px;
+                        height: 1px;
+                    }
+                }
+                for entry in root.entries: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Rectangle {
+                        width: 32px;
+                        height: 32px;
+                        y: 2px;
+                        border-radius: 9px;
+                        background: Theme.surface-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        Text { text: entry.initial; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text {
+                            text: (entry.publisher != "" ? entry.publisher : "Publisher not reported") + (entry.version != "" ? " · v" + entry.version : "");
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text { text: entry.location; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                    Text {
+                        text: entry.installed;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        width: 110px;
+                        horizontal-alignment: end;
+                        vertical-alignment: center;
+                    }
+                    Text {
+                        text: entry.size;
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        width: 96px;
+                        horizontal-alignment: end;
+                        vertical-alignment: center;
+                    }
+                    if entry.uninstallable: Rectangle {
+                        width: root.confirm-uninstall-id == entry.id ? 150px : 104px;
+                        height: 36px;
+                        y: 2px;
+                        border-radius: 999px;
+                        background: root.confirm-uninstall-id == entry.id ? Theme.critical.with-alpha(0.18) : uninst-btn.has-hover ? Theme.surface-raised : transparent;
+                        border-width: 1px;
+                        border-color: root.confirm-uninstall-id == entry.id ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-uninstall-id == entry.id ? "Confirm uninstall " + entry.name : "Uninstall " + entry.name;
+                        Text {
+                            text: root.confirm-uninstall-id == entry.id ? "Confirm uninstall?" : "UNINSTALL";
+                            color: root.confirm-uninstall-id == entry.id ? Theme.critical : Theme.text;
+                            font-size: Theme.font-caption;
+                            font-weight: 700;
+                        }
+                        uninst-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => {
+                                if (root.confirm-uninstall-id == entry.id) {
+                                    root.confirm-uninstall-id = "";
+                                    root.uninstall-id = entry.id;
+                                    root.uninstall-program();
+                                } else {
+                                    root.confirm-uninstall-id = entry.id;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

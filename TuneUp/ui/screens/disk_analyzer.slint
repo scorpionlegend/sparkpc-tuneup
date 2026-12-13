@@ -1,0 +1,248 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
+import {
+    CategoryBreakdownRow,
+    LargeFileRow,
+    OldFileRow,
+    FolderUsageRow,
+    DiskAnalysisResult,
+} from "../models.slint";
+
+export component DiskAnalyzerScreen inherits Rectangle {
+    in property <DiskAnalysisResult> analysis;
+    in property <bool> analyzing;
+    in property <bool> cleaning;
+    in property <string> status;
+    in property <string> storage-note;
+
+    callback analyze();
+    callback clean();
+    callback refresh();
+
+    // Two-step Clean: first click arms the confirmation, second deletes.
+    property <bool> confirm-clean: false;
+    // Ticks while busy so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.analyzing;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    changed analysis => {
+        root.confirm-clean = false;
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Disk Analyzer"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "See what is using your storage in your home folder. Large files, old files, and folder sizes are listed for your review. Clean asks you to confirm before permanently deleting the listed large and old files.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.analyzing && !root.cleaning ? 132px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: analyze-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.analyzing && !root.cleaning ? "Analyzing disk" : "Analyze disk";
+                    Text {
+                        text: root.analyzing && !root.cleaning ? "Analyzing…" : "Analyze";
+                        color: root.analyzing && !root.cleaning ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    analyze-btn := TouchArea {
+                        enabled: !root.analyzing;
+                        clicked => { root.analyze(); }
+                    }
+                }
+                Rectangle {
+                    width: root.cleaning ? 132px : root.confirm-clean ? 176px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: root.confirm-clean ? Theme.critical.with-alpha(0.18) : clean-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: root.confirm-clean ? Theme.critical : Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.cleaning ? "Cleaning files" : root.confirm-clean ? "Confirm delete listed large and old files" : "Clean large and old files";
+                    Text {
+                        text: root.cleaning ? "Cleaning…" : root.confirm-clean ? "Confirm delete?" : "Clean";
+                        color: root.cleaning ? Theme.text-muted : root.confirm-clean ? Theme.critical : Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: root.confirm-clean ? 700 : 400;
+                    }
+                    clean-btn := TouchArea {
+                        enabled: !root.analyzing && (root.analysis.large-files.length > 0 || root.analysis.old-files.length > 0);
+                        clicked => {
+                            if (root.confirm-clean) {
+                                root.confirm-clean = false;
+                                root.clean();
+                            } else {
+                                root.confirm-clean = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.confirm-clean: Text {
+                text: "This permanently deletes the large and old files listed below. Click “Confirm delete?” again to proceed — this cannot be undone.";
+                color: Theme.critical;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.analyzing && !root.cleaning: Text {
+                text: "Analyzing folder" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.analyzing && !root.cleaning: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.cleaning: Text {
+                text: "Cleaning" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.cleaning: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.analyzing: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            // ----- Storage summary -----
+            Card {
+                heading: "STORAGE SUMMARY";
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 4px;
+                        Text { text: root.analysis.total-bytes; color: Theme.text; font-size: 30px; font-weight: 700; }
+                        Text { text: root.analysis.total-files + " files · " + root.analysis.total-folders + " folders"; color: Theme.text-muted; font-size: Theme.font-caption; }
+                        if root.analysis.root != "": Text {
+                            text: "Folder analyzed: " + root.analysis.root;
+                            color: Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        if root.analysis.root == "" && !root.analyzing: Text {
+                            text: "No analysis yet — click Analyze.";
+                            color: Theme.text-faint;
+                            font-size: Theme.font-caption;
+                        }
+                    }
+                    if root.analysis.incomplete: Badge {
+                        text: "Partial results";
+                        kind: 1;
+                    }
+                }
+            }
+
+            // ----- Category breakdown -----
+            Card {
+                heading: "BY FILE TYPE";
+                if root.analysis.categories.length == 0: Text {
+                    text: "No file type data available.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for cat in root.analysis.categories: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text { text: cat.category; color: Theme.text; font-size: Theme.font-body; horizontal-stretch: 1; overflow: elide; }
+                    Text { text: cat.bytes; color: Theme.text-muted; font-size: Theme.font-caption; width: 80px; horizontal-alignment: end; }
+                    Text { text: cat.file-count + " files"; color: Theme.text-faint; font-size: Theme.font-caption; width: 70px; horizontal-alignment: end; }
+                    UsageBar { width: 120px; height: 6px; percent: cat.percent; }
+                }
+            }
+
+            // ----- Large files -----
+            Card {
+                heading: "LARGE FILES";
+                if root.analysis.large-files.length == 0: Text {
+                    text: "No large files found.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for file in root.analysis.large-files: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text { text: file.path; color: Theme.text; font-size: Theme.font-caption; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: file.size-bytes; color: Theme.text-muted; font-size: Theme.font-caption; width: 80px; horizontal-alignment: end; }
+                    Text { text: file.category; color: Theme.text-faint; font-size: 10px; width: 60px; overflow: elide; }
+                }
+            }
+
+            // ----- Old files -----
+            Card {
+                heading: "OLD FILES (90+ DAYS)";
+                if root.analysis.old-files.length == 0: Text {
+                    text: "No old files found.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for file in root.analysis.old-files: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text { text: file.path; color: Theme.text; font-size: Theme.font-caption; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: file.size-bytes; color: Theme.text-muted; font-size: Theme.font-caption; width: 80px; horizontal-alignment: end; }
+                    Text { text: file.days-old + " days"; color: Theme.text-faint; font-size: Theme.font-caption; width: 70px; horizontal-alignment: end; }
+                }
+            }
+
+            // ----- Largest folders -----
+            Card {
+                heading: "LARGEST FOLDERS";
+                if root.analysis.folders.length == 0: Text {
+                    text: "No folder data available.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for folder in root.analysis.folders: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    Text { text: folder.path; color: Theme.text; font-size: Theme.font-caption; wrap: word-wrap; overflow: elide; horizontal-stretch: 1; }
+                    Text { text: folder.size-bytes; color: Theme.text-muted; font-size: Theme.font-caption; width: 80px; horizontal-alignment: end; }
+                    Text { text: folder.file-count + " files"; color: Theme.text-faint; font-size: Theme.font-caption; width: 70px; horizontal-alignment: end; }
+                }
+            }
+        }
+    }
+}

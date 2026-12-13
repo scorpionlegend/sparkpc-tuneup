@@ -1,0 +1,320 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, UsageBar } from "../components/card.slint";
+import { RegistryRow } from "../models.slint";
+
+export component RegistryScreen inherits Rectangle {
+    in property <[RegistryRow]> entries;
+    in property <bool> scanning;
+    in property <bool> cleaning;
+    in property <bool> searched;
+    in property <string> status;
+    in property <string> storage-note;
+    in property <int> issues-count;
+    in property <int> categories-count;
+    in property <int> selected-count;
+
+    // Carried across the component boundary because handlers cannot
+    // receive callback arguments.
+    in-out property <string> toggle-id: "";
+    in-out property <bool> select-all-value: false;
+
+    callback scan();
+    callback clean();
+    callback toggle-issue();
+    callback select-all-changed();
+
+    property <bool> busy: root.scanning || root.cleaning;
+    property <bool> confirm-clean: false;
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.busy;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    changed entries => {
+        root.confirm-clean = false;
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Registry"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Find broken registry references and remove them safely, with a backup first.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.scanning ? 124px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: scan-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.scanning ? "Scanning registry" : "Scan registry";
+                    Text {
+                        text: root.scanning ? "Scanning…" : "Scan";
+                        color: root.scanning ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    scan-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.scan(); }
+                    }
+                }
+                Rectangle {
+                    width: root.cleaning ? 124px : root.confirm-clean ? 172px : 140px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: root.confirm-clean ? Theme.critical.with-alpha(0.18) : clean-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: root.confirm-clean ? Theme.critical : Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.cleaning ? "Cleaning registry" : root.confirm-clean ? "Confirm clean selected registry issues" : "Clean selected registry issues";
+                    Text {
+                        text: root.cleaning ? "Cleaning…" : root.confirm-clean ? "Confirm clean?" : "Clean selected";
+                        color: root.cleaning ? Theme.text-muted : root.confirm-clean ? Theme.critical : root.selected-count == 0 ? Theme.text-faint : Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: root.confirm-clean ? 700 : 400;
+                    }
+                    clean-btn := TouchArea {
+                        enabled: !root.busy && root.selected-count > 0;
+                        clicked => {
+                            if (root.confirm-clean) {
+                                root.confirm-clean = false;
+                                root.clean();
+                            } else {
+                                root.confirm-clean = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if root.confirm-clean: Text {
+                text: "Selected registry entries will be backed up to .reg files first, then permanently removed. Click “Confirm clean?” again to proceed.";
+                color: Theme.critical;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.scanning: Text {
+                text: "Scanning registry" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.cleaning: Text {
+                text: "Cleaning selected issues" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...") + " Windows may show a security (UAC) prompt for system keys — approve it to continue.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+
+            if root.busy: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "ERROR";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.issues-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "ISSUES FOUND"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 72px;
+                    border-radius: Theme.radius-card;
+                    background: Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    VerticalLayout {
+                        padding: Theme.space-m;
+                        spacing: 2px;
+                        alignment: center;
+                        Text { text: root.categories-count; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                        Text { text: "CATEGORIES"; color: Theme.text-faint; font-size: Theme.font-caption; font-weight: 600; }
+                    }
+                }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "Only objectively broken references are listed: uninstall entries whose uninstaller is missing, startup entries "
+                        + "pointing at missing programs, broken App Paths, stale MUIcache entries, and registry MRU traces. "
+                        + "Nothing is guessed or scored. Before deleting anything, affected keys are exported to .reg backup files "
+                        + "in SparkPC’s data folder (backups subfolder) — double-click one to restore. System-wide (HKLM) keys need "
+                        + "a Windows security prompt. Browser traces are handled by the Privacy tab, not here.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            Card {
+                heading: "REGISTRY ISSUES (" + root.entries.length + ")";
+                if root.entries.length == 0 && root.scanning: Text {
+                    text: "Scanning registry…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.scanning && !root.searched: Text {
+                    text: "Not scanned yet — click Scan.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.entries.length == 0 && !root.scanning && root.searched: Text {
+                    text: "No broken registry references found. This device’s registry links are intact.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+
+                if root.entries.length > 0: HorizontalLayout {
+                    spacing: Theme.space-m;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.select-all-value = !root.select-all-value;
+                            root.select-all-changed();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: root.select-all-value ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if root.select-all-value: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Select all";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                    Text {
+                        text: root.selected-count > 0 ? root.selected-count + " selected" : "";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        vertical-alignment: center;
+                        horizontal-alignment: end;
+                    }
+                }
+
+                for entry in root.entries: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.toggle-id = entry.id;
+                            root.toggle-issue();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: entry.selected ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if entry.selected: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text {
+                            text: entry.title;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: 600;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: entry.category;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: entry.detail;
+                            color: Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,179 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  windows:
+    name: Windows (NSIS + MSI)
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: TuneUp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: TuneUp
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: Build release binary
+        run: cargo build --release -p tuneup-app
+      - name: Install WiX Toolset
+        shell: pwsh
+        run: |
+          dotnet tool install --global wix
+          wix extension add WixToolset.UI.wixext
+          echo "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+      - name: Package NSIS + MSI installers
+        run: cargo packager --release -p tuneup-app --formats nsis,msi
+      - name: Stage artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          Get-ChildItem target/release -Recurse -Include *-setup.exe,*.msi | Where-Object { $_.Name -ne 'sparkpc.exe' } | Copy-Item -Destination dist
+          Get-ChildItem dist
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TuneUp/dist/*
+      - name: Upload artifacts
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-installers
+          path: TuneUp/dist/*
+
+  macos:
+    name: macOS (DMG + PKG)
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: TuneUp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: TuneUp
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: Build release binary
+        run: cargo build --release -p tuneup-app
+      - name: Package app + DMG
+        run: cargo packager --release -p tuneup-app --formats app,dmg
+      - name: Build PKG and stage artifacts
+        run: |
+          mkdir -p dist
+          APP="$(find target/release -name '*.app' -maxdepth 4 | head -1)"
+          echo "Packaging $APP"
+          pkgbuild --component "$APP" --install-location /Applications dist/SparkPC-Tuneup.pkg
+          find target/release -name '*.dmg' -exec cp {} dist/ \;
+          ls -la dist
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TuneUp/dist/*
+      - name: Upload artifacts
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-installers
+          path: TuneUp/dist/*
+
+  linux:
+    name: Linux (DEB, RPM, AppImage, Pacman)
+    runs-on: ubuntu-22.04
+    defaults:
+      run:
+        working-directory: TuneUp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: TuneUp
+      - name: Install packaging tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y rpm
+      - name: Install cargo-packager
+        run: cargo install cargo-packager --locked
+      - name: Build release binary
+        run: cargo build --release -p tuneup-app
+      - name: Package DEB, AppImage, Pacman
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: cargo packager --release -p tuneup-app --formats deb,appimage,pacman
+      - name: Build RPM
+        run: |
+          VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          VERSION="$VERSION" bash packaging/rpm/build-rpm.sh
+      - name: Stage artifacts
+        run: |
+          mkdir -p dist
+          find target/release -type f \( -name '*.deb' -o -name '*.rpm' -o -name '*.AppImage' -o -name '*.tar.gz' -o -name 'PKGBUILD' \) -exec cp {} dist/ \; || true
+          cp target/rpm/*.rpm dist/ || true
+          ls -la dist
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: TuneUp/dist/*
+      - name: Upload artifacts
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: linux-installers
+          path: TuneUp/dist/*
+
+  flatpak:
+    name: Flatpak bundle
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: TuneUp
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder rsync
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+      - name: Stage sources and vendor Cargo dependencies
+        run: |
+          mkdir -p /tmp/flat-src dist
+          rsync -a --exclude target --exclude .git TuneUp/ /tmp/flat-src/
+          cd /tmp/flat-src
+          cargo vendor vendor > /tmp/cargo-vendor-config.toml
+          mkdir -p .cargo
+          cp /tmp/cargo-vendor-config.toml .cargo/config.toml
+      - name: Build Flatpak bundle
+        run: |
+          flatpak-builder --repo=/tmp/flat-repo --force-clean --install-deps-from=flathub /tmp/flat-build /tmp/flat-src/packaging/flatpak/com.sparkpc.Tuneup.yml
+          flatpak build-bundle /tmp/flat-repo dist/SparkPC-Tuneup.flatpak com.sparkpc.Tuneup
+          ls -lh dist
+      - name: Upload to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+      - name: Upload artifacts
+        if: "!startsWith(github.ref, 'refs/tags/')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: flatpak-bundle
+          path: dist/*

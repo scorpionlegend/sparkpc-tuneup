@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=SparkPC - Tuneup
+Comment=PC optimization and tune-up tool
+Exec=sparkpc
+Icon=com.sparkpc.Tuneup
+Categories=Utility;System;
+Terminal=false
+StartupWMClass=com.sparkpc.Tuneup

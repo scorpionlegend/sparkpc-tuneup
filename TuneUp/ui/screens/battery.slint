@@ -1,0 +1,178 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge, KeyValue, UsageBar } from "../components/card.slint";
+import { BatteryRow } from "../models.slint";
+
+export component BatteryScreen inherits Rectangle {
+    in property <[BatteryRow]> entries;
+    in property <bool> loading;
+    in property <string> status;
+    in property <string> storage-note;
+
+    callback refresh();
+
+    // Ticks while loading so status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.loading;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Battery & Power"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Battery health, charge and power details as reported by this device.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.loading ? 132px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.loading ? "Loading battery information" : "Refresh battery information";
+                    Text {
+                        text: root.loading ? "Loading…" : "Refresh";
+                        color: root.loading ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.loading;
+                        clicked => { root.refresh(); }
+                    }
+                }
+            }
+
+            if root.loading: Text {
+                text: "Reading battery information" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.loading: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.status != "" && !root.loading: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "NOTE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "Values come from the operating system’s battery reporting. Health compares today’s full-charge capacity "
+                        + "with the battery’s original design capacity — lower percentages mean a worn battery. Anything shown as "
+                        + "“Not reported” is a value this device’s firmware does not expose; SparkPC never estimates it. "
+                        + "The Battery health status is derived from maximum capacity: 80% or more is Normal, 60–79% is Reduced, below 60% is Service recommended. "
+                        + "The battery’s serial number is deliberately not collected.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            if root.entries.length == 0 && root.loading: Card {
+                heading: "BATTERY";
+                Text {
+                    text: "Loading battery information…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+            }
+
+            for battery in root.entries: Card {
+                heading: "BATTERY";
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: battery.title;
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 700;
+                        horizontal-stretch: 1;
+                        wrap: word-wrap;
+                        vertical-alignment: center;
+                    }
+                    Badge {
+                        text: battery.state;
+                        kind: battery.state == "Charging" ? 1 : battery.state == "Fully charged" ? 1 : battery.state == "On battery" ? 2 : 0;
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: battery.charge-text;
+                        color: Theme.text;
+                        font-size: 28px;
+                        font-weight: 700;
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: Theme.space-s;
+                        alignment: center;
+                        UsageBar { percent: battery.charge; invert: true; }
+                        Text {
+                            text: battery.state;
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: "Battery health";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        width: 96px;
+                        vertical-alignment: center;
+                    }
+                    Badge { text: battery.health-status; kind: battery.health-kind; }
+                }
+                KeyValue { label: "Maximum capacity"; value: battery.maximum-capacity; }
+                if battery.health-percent >= 0: UsageBar { percent: battery.health-percent; invert: true; }
+                KeyValue { label: battery.time-label; value: battery.time-value; }
+                KeyValue { label: "Charge cycles"; value: battery.cycles; }
+                KeyValue { label: "Technology"; value: battery.technology; }
+                KeyValue { label: "Temperature"; value: battery.temperature; }
+                KeyValue { label: "Voltage"; value: battery.voltage; }
+                KeyValue { label: "Power rate"; value: battery.power; }
+                KeyValue { label: "Energy now"; value: battery.energy-now; }
+                KeyValue { label: "Energy full"; value: battery.energy-full; }
+                KeyValue { label: "Design capacity"; value: battery.energy-design; }
+            }
+        }
+    }
+}

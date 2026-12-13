@@ -1,0 +1,491 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
+import { NavIcon } from "../components/navigation.slint";
+import { DashboardData, Metric, HealthSummary } from "../models.slint";
+
+component UsageCard inherits Card {
+    in property <float> percent;
+    in property <[Metric]> rows;
+    in property <string> unavailable: "Not reported by this device.";
+    in property <bool> invert;
+
+    if root.percent >= 0: VerticalLayout {
+        spacing: 8px;
+        Text {
+            text: round(root.percent) + "%";
+            color: Theme.text;
+            font-size: 34px;
+            font-weight: 700;
+        }
+        UsageBar { percent: root.percent; invert: root.invert; }
+    }
+    if root.percent < 0: Text {
+        text: root.unavailable;
+        color: Theme.text-muted;
+        font-size: Theme.font-body;
+        wrap: word-wrap;
+    }
+    for row in root.rows: KeyValue { label: row.label; value: row.value; }
+}
+
+// One "take this step" card: icon, title, amount in accent-worthy style,
+// description, and Go / See-data buttons (both navigate to the tool).
+component ActionCard inherits Card {
+    in property <string> icon-id;
+    in property <string> title;
+    in property <string> amount;
+    in property <bool> amount-active;
+    in property <string> description;
+    in property <string> action-label;
+
+    callback go();
+
+    HorizontalLayout {
+        spacing: Theme.space-m;
+        NavIcon {
+            icon-id: root.icon-id;
+            tint: Theme.accent;
+            y: 2px;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 4px;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+            Text {
+                text: root.amount;
+                color: root.amount-active ? Theme.warning : Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                wrap: word-wrap;
+            }
+            Text { text: root.description; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                alignment: start;
+                Rectangle {
+                    width: 128px;
+                    height: 34px;
+                    border-radius: Theme.radius-control;
+                    background: go-btn.has-hover ? Theme.healthy : Theme.healthy;
+                    accessible-role: button;
+                    accessible-label: root.action-label + " " + root.title;
+                    Text { text: root.action-label; color: black; font-size: Theme.font-caption; font-weight: 700; }
+                    go-btn := TouchArea { clicked => { root.go(); } }
+                }
+                Rectangle {
+                    width: 104px;
+                    height: 34px;
+                    border-radius: Theme.radius-control;
+                    background: data-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "Open " + root.title;
+                    Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; }
+                    data-btn := TouchArea { clicked => { root.go(); } }
+                }
+            }
+        }
+    }
+}
+
+component ActionList inherits VerticalLayout {
+    in property <string> junk-size;
+    in property <int> junk-files;
+    in property <int> drivers-count;
+    in property <bool> drivers-searched;
+    in property <int> privacy-count;
+    in property <int> software-count;
+    in property <bool> software-searched;
+    in property <int> startup-count;
+    in property <int> startup-disabled;
+    in property <int> registry-count;
+    in property <bool> registry-searched;
+
+    callback open-junk();
+    callback open-drivers();
+    callback open-privacy();
+    callback open-software();
+    callback open-startup();
+    callback open-registry();
+
+    spacing: Theme.space-l;
+
+    ActionCard {
+        icon-id: "junk-cleaner";
+        title: "Junk Cleaner";
+        amount: root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Open Junk Cleaner to scan";
+        amount-active: root.junk-files > 0;
+        description: "Free up your storage space.";
+        action-label: root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
+        go => { root.open-junk(); }
+    }
+    ActionCard {
+        icon-id: "drivers";
+        title: "Driver Updates";
+        amount: root.drivers-searched ? (root.drivers-count > 0 ? root.drivers-count + " driver update(s) available" : "Drivers up to date via winget catalog") : "Check for available driver updates";
+        amount-active: root.drivers-count > 0;
+        description: "Signed drivers from Windows Update, matched to your hardware.";
+        action-label: root.drivers-count > 0 ? "UPDATE NOW" : "OPEN";
+        go => { root.open-drivers(); }
+    }
+    ActionCard {
+        icon-id: "privacy";
+        title: "Privacy";
+        amount: root.privacy-count > 0 ? root.privacy-count + " trace item(s) found" : "No traces found";
+        amount-active: root.privacy-count > 0;
+        description: "Browser history, cookies, sessions and cache — you choose what to clear.";
+        action-label: root.privacy-count > 0 ? "REVIEW NOW" : "OPEN";
+        go => { root.open-privacy(); }
+    }
+    ActionCard {
+        icon-id: "software";
+        title: "Software Updates";
+        amount: root.software-searched ? (root.software-count > 0 ? root.software-count + " program update(s) available via winget" : "Programs up to date") : "Check for program updates";
+        amount-active: root.software-count > 0;
+        description: "Update installed programs, or uninstall ones you no longer need.";
+        action-label: root.software-count > 0 ? "UPDATE NOW" : "OPEN";
+        go => { root.open-software(); }
+    }
+    ActionCard {
+        icon-id: "startup-manager";
+        title: "Startup Manager";
+        amount: root.startup-count > 0 ? root.startup-disabled + " of " + root.startup-count + " startup entries disabled" : "No startup entries";
+        amount-active: root.startup-disabled > 0;
+        description: "Speed up sign-in by disabling apps you don’t need at startup.";
+        action-label: root.startup-disabled > 0 ? "REVIEW NOW" : "OPEN";
+        go => { root.open-startup(); }
+    }
+    ActionCard {
+        icon-id: "registry";
+        title: "Registry";
+        amount: root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken reference(s) found" : "Registry links look intact") : "Open Registry to scan";
+        amount-active: root.registry-count > 0;
+        description: "Remove broken registry references — with a .reg backup first.";
+        action-label: root.registry-count > 0 ? "REVIEW NOW" : "OPEN";
+        go => { root.open-registry(); }
+    }
+}
+
+component StatsRail inherits VerticalLayout {
+    in property <string> total-freed;
+    in property <int> total-files;
+    in property <int> scans-count;
+
+    callback open-maintenance();
+
+    spacing: Theme.space-l;
+
+    Card {
+        heading: "HELP CENTER";
+        Text {
+            text: "About SparkPC - Tuneup";
+            color: Theme.text;
+            font-size: Theme.font-body;
+            font-weight: 700;
+        }
+        Text {
+            text: "Every number on this page is measured on this device. Actions you take are recorded in the Maintenance log.";
+            color: Theme.text-muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 104px;
+                height: 34px;
+                border-radius: Theme.radius-control;
+                background: log-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                accessible-role: button;
+                accessible-label: "Open Maintenance action log";
+                Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; }
+                log-btn := TouchArea { clicked => { root.open-maintenance(); } }
+            }
+        }
+    }
+
+    Card {
+        heading: "STATISTICS";
+        Text {
+            text: "Here’s what SparkPC has done so far:";
+            color: Theme.text-muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: root.total-freed; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+            Text { text: "space regained (junk cleanup)"; color: Theme.text-faint; font-size: Theme.font-caption; }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: root.total-files; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+            Text { text: "items removed"; color: Theme.text-faint; font-size: Theme.font-caption; }
+        }
+        VerticalLayout {
+            spacing: 2px;
+            Text { text: root.scans-count; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+            Text { text: "health scans run"; color: Theme.text-faint; font-size: Theme.font-caption; }
+        }
+        HorizontalLayout {
+            alignment: start;
+            Rectangle {
+                width: 104px;
+                height: 34px;
+                border-radius: Theme.radius-control;
+                background: stats-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                border-width: 1px;
+                border-color: Theme.border;
+                accessible-role: button;
+                accessible-label: "Open Maintenance statistics";
+                Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; }
+                stats-btn := TouchArea { clicked => { root.open-maintenance(); } }
+            }
+        }
+    }
+}
+
+export component DashboardScreen inherits Rectangle {
+    in property <DashboardData> data;
+    in property <bool> refreshing;
+    in property <bool> wide;
+    in property <HealthSummary> health;
+    in property <string> junk-size;
+    in property <int> junk-files;
+    in property <int> drivers-count;
+    in property <bool> drivers-searched;
+    in property <int> privacy-count;
+    in property <int> software-count;
+    in property <bool> software-searched;
+    in property <int> startup-count;
+    in property <int> startup-disabled;
+    in property <string> stats-freed;
+    in property <int> stats-files;
+    in property <int> stats-scans;
+    in property <int> registry-count;
+    in property <bool> registry-searched;
+
+    callback open-scan();
+    callback refresh();
+    callback open-junk();
+    callback open-drivers();
+    callback open-privacy();
+    callback open-software();
+    callback open-startup();
+    callback open-maintenance();
+    callback open-registry();
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Your scan results"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: root.refreshing ? "Reading device information…" : "Take these steps to optimize your PC.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                if root.health.score >= 0: Text {
+                    text: "Last scan: " + root.health.when;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.refreshing ? "Refreshing readings" : "Refresh device readings";
+                    Text {
+                        text: root.refreshing ? "Refreshing…" : "Refresh";
+                        color: root.refreshing ? Theme.text-faint : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.refreshing;
+                        clicked => { root.refresh(); }
+                    }
+                }
+                Rectangle {
+                    width: 110px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: rescan-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "Open Scan Center";
+                    Text { text: "Re-scan"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    rescan-btn := TouchArea { clicked => { root.open-scan(); } }
+                }
+            }
+
+            Card {
+                heading: "HEALTH SCORE";
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: root.health.score >= 0 ? root.health.score : "—";
+                        color: root.health.score < 0 ? Theme.text-faint : root.health.band == 0 ? Theme.healthy : root.health.band == 1 ? Theme.warning : Theme.critical;
+                        font-size: 40px;
+                        font-weight: 700;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            alignment: start;
+                            Badge {
+                                text: root.health.score < 0 ? "No scan yet" : root.health.band == 0 ? "Good" : root.health.band == 1 ? "Needs attention" : "Poor";
+                                kind: root.health.score < 0 ? 0 : root.health.band == 0 ? 1 : root.health.band == 1 ? 2 : 3;
+                            }
+                        }
+                        Text {
+                            text: root.health.score < 0 ? "Run a scan in the Scan Center to get a score. It is based only on measured findings." : "Last scan " + root.health.when + ". Open the Scan Center to see exactly how it was calculated.";
+                            color: Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+
+            if root.wide: HorizontalLayout {
+                spacing: Theme.space-l;
+                alignment: start;
+                ActionList {
+                    horizontal-stretch: 1;
+                    junk-size: root.junk-size;
+                    junk-files: root.junk-files;
+                    drivers-count: root.drivers-count;
+                    drivers-searched: root.drivers-searched;
+                    privacy-count: root.privacy-count;
+                    software-count: root.software-count;
+                    software-searched: root.software-searched;
+                    startup-count: root.startup-count;
+                    startup-disabled: root.startup-disabled;
+                    registry-count: root.registry-count;
+                    registry-searched: root.registry-searched;
+                    open-junk => { root.open-junk(); }
+                    open-drivers => { root.open-drivers(); }
+                    open-privacy => { root.open-privacy(); }
+                    open-software => { root.open-software(); }
+                    open-startup => { root.open-startup(); }
+                    open-registry => { root.open-registry(); }
+                }
+                StatsRail {
+                    width: 300px;
+                    total-freed: root.stats-freed;
+                    total-files: root.stats-files;
+                    scans-count: root.stats-scans;
+                    open-maintenance => { root.open-maintenance(); }
+                }
+            }
+
+            if !root.wide: VerticalLayout {
+                spacing: Theme.space-l;
+                alignment: start;
+                ActionList {
+                    junk-size: root.junk-size;
+                    junk-files: root.junk-files;
+                    drivers-count: root.drivers-count;
+                    drivers-searched: root.drivers-searched;
+                    privacy-count: root.privacy-count;
+                    software-count: root.software-count;
+                    software-searched: root.software-searched;
+                    startup-count: root.startup-count;
+                    startup-disabled: root.startup-disabled;
+                    registry-count: root.registry-count;
+                    registry-searched: root.registry-searched;
+                    open-junk => { root.open-junk(); }
+                    open-drivers => { root.open-drivers(); }
+                    open-privacy => { root.open-privacy(); }
+                    open-software => { root.open-software(); }
+                    open-startup => { root.open-startup(); }
+                    open-registry => { root.open-registry(); }
+                }
+                StatsRail {
+                    total-freed: root.stats-freed;
+                    total-files: root.stats-files;
+                    scans-count: root.stats-scans;
+                    open-maintenance => { root.open-maintenance(); }
+                }
+            }
+
+            if !root.data.loaded: Text {
+                text: "Reading device information…";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+            }
+
+            if root.data.loaded: GridLayout {
+                spacing: Theme.space-m;
+
+                UsageCard {
+                    row: 0; col: 0;
+                    heading: "PROCESSOR";
+                    percent: root.data.cpu-percent;
+                    rows: root.data.cpu-rows;
+                }
+                UsageCard {
+                    row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
+                    heading: "MEMORY";
+                    percent: root.data.memory-percent;
+                    rows: root.data.memory-rows;
+                }
+                Card {
+                    row: root.wide ? 1 : 2; col: 0;
+                    heading: "STORAGE";
+                    if root.data.disks.length == 0: Text {
+                        text: "No volumes reported by this device.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                    }
+                    for disk in root.data.disks: VerticalLayout {
+                        spacing: 6px;
+                        HorizontalLayout {
+                            spacing: Theme.space-s;
+                            Text { text: disk.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; horizontal-stretch: 1; overflow: elide; }
+                            Text { text: round(disk.percent) + "% used"; color: Theme.text-muted; font-size: Theme.font-caption; }
+                        }
+                        UsageBar { percent: disk.percent; }
+                        Text { text: disk.detail; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                }
+                UsageCard {
+                    row: root.wide ? 1 : 3; col: root.wide ? 1 : 0;
+                    heading: "BATTERY";
+                    invert: true;
+                    percent: root.data.battery-kind == 0 ? root.data.battery-percent : -1;
+                    unavailable: root.data.battery-kind == 1 ? "No battery detected. This looks like a device that runs on mains power."
+                        : "Battery detection is not available on this platform yet.";
+                    rows: root.data.battery-rows;
+                }
+                Card {
+                    row: root.wide ? 2 : 4; col: 0;
+                    colspan: root.wide ? 2 : 1;
+                    heading: "SYSTEM";
+                    for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
+                }
+            }
+        }
+    }
+}

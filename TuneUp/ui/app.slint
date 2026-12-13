@@ -1,0 +1,628 @@
+import { Theme } from "styles/theme.slint";
+import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow } from "models.slint";
+import { Sidebar, BottomNav } from "components/navigation.slint";
+import { DashboardScreen } from "screens/dashboard.slint";
+import { ScanCenterScreen } from "screens/scan_center.slint";
+import { JunkCleanerScreen } from "screens/junk_cleaner.slint";
+import { PerformanceScreen } from "screens/performance.slint";
+import { StartupManagerScreen } from "screens/startup_manager.slint";
+import { DiskAnalyzerScreen } from "screens/disk_analyzer.slint";
+import { SoftwareScreen } from "screens/software.slint";
+import { DriversScreen } from "screens/drivers.slint";
+import { PrivacyScreen } from "screens/privacy.slint";
+import { MaintenanceScreen } from "screens/maintenance.slint";
+import { DuplicatesScreen } from "screens/duplicates.slint";
+import { NetworkScreen } from "screens/network.slint";
+import { CrashesScreen } from "screens/crashes.slint";
+import { BatteryScreen } from "screens/battery.slint";
+import { RegistryScreen } from "screens/registry.slint";
+import { ModuleScreen } from "screens/module.slint";
+
+export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow }
+
+export component MainWindow inherits Window {
+    title: "SparkPC - Tuneup";
+    icon: @image-url("icons/app-icon.png");
+    min-width: 360px;
+    min-height: 520px;
+    preferred-width: 1180px;
+    preferred-height: 760px;
+    background: Theme.bg;
+    default-font-family: "Segoe UI";
+
+    in property <[NavItem]> nav-items;
+    in property <DashboardData> dashboard;
+    in property <bool> refreshing;
+    callback refresh();
+    in property <HealthSummary> health: { score: -1, band: 0, when: "" };
+    in property <ScanData> scan;
+    in property <bool> scanning;
+    in property <float> scan-progress;
+    in property <string> scan-step;
+    callback start-scan();
+    callback cancel-scan();
+    in property <bool> is-mobile-platform;
+    in property <string> app-version;
+    // --- Junk Cleaner ---
+    in property <[CleanCategoryItem]> cleaner-categories;
+    in property <int> cleaner-total-bytes;
+    in property <string> cleaner-total-size;
+    in property <int> cleaner-total-files;
+    in property <int> cleaner-category-count;
+    in property <int> cleaner-selected-bytes;
+    in property <string> cleaner-selected-size;
+    in property <int> cleaner-selected-files;
+    in property <[CleanFileItem]> cleaner-preview;
+    in property <int> cleaner-preview-category;
+    in property <bool> cleaner-cleaning;
+    in property <float> cleaner-progress;
+    in property <string> cleaner-step;
+    in property <CleanResultData> cleaner-result: { completed: false, bytes-freed: "0 B", files-deleted: 0, error-count: 0, summary: "" };
+    in property <string> cleaner-storage-note;
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <bool> cleaner-select-all-value: false;
+    in-out property <int> cleaner-toggle-category-index: -1;
+    in-out property <int> cleaner-toggle-preview-index: -1;
+    callback start-cleaner-scan();
+    callback run-cleaner-clean();
+    callback cancel-cleaner();
+    callback select-all-cleaner();
+    callback toggle-cleaner-category();
+    callback toggle-cleaner-preview();
+    in-out property <string> cleaner-cleaning-mode: "BASIC";
+    in-out property <string> cleaner-subtab: "disk";
+    in-out property <string> cleaner-sort-id: "size";
+    in property <string> cleaner-last-scan: "";
+    in property <string> cleaner-status;
+    in property <[ShortcutRow]> cleaner-shortcuts: [];
+    in property <bool> cleaner-shortcuts-scanning;
+    in property <bool> cleaner-shortcuts-searched: false;
+    in property <bool> cleaner-shortcuts-supported;
+    in property <int> cleaner-shortcuts-selected-count: 0;
+    in-out property <string> cleaner-shortcut-toggle-id: "";
+    in-out property <bool> cleaner-shortcuts-select-all-value: false;
+    callback cleaning-mode-changed();
+    callback cleaner-subtab-changed();
+    callback sort-cleaner();
+    callback scan-shortcuts();
+    callback clean-shortcuts();
+    callback toggle-shortcut();
+    callback select-all-shortcuts();
+    // --- Performance Monitor ---
+    in property <PerfSnapshot> perf-snapshot: { cpu-percent: -1, memory-percent: -1, memory-used-bytes: "0 B", memory-total-bytes: "0 B", disk-read-bytes: "0 B", disk-write-bytes: "0 B", battery-percent: -1, battery-charging: false, battery-time-remaining: -1 };
+    in property <[ProcessRow]> perf-processes: [];
+    in property <[HistoryPoint]> perf-history: [];
+    in property <bool> perf-refreshing;
+    in property <string> perf-storage-note;
+    in property <string> perf-status;
+    in-out property <int> perf-sleep-pid: 0;
+    callback refresh-perf();
+    callback toggle-sleep-process();
+    // --- Startup Manager ---
+    in property <[StartupEntryRow]> startup-entries: [];
+    in property <bool> startup-toggling;
+    in property <bool> startup-refreshing;
+    // "Done — N startup entries found." after a refresh completes; "" otherwise.
+    in property <string> startup-refresh-status;
+    in property <string> startup-storage-note;
+    in-out property <StartupToggleResult> startup-last-result: { success: false, error: "" };
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> startup-toggle-entry-id: "";
+    in property <int> startup-disabled-count: 0;
+    callback toggle-startup-entry();
+    callback refresh-startup();
+    // --- Disk Analyzer ---
+    in property <DiskAnalysisResult> disk-analysis: { root: "", total-bytes: "0 B", total-files: 0, total-folders: 0, incomplete: false, categories: [], large-files: [], old-files: [], folders: [] };
+    in property <bool> disk-analyzing;
+    in property <bool> disk-cleaning;
+    // "Done — ..." after an analyze/clean completes; "" while busy.
+    in property <string> disk-status;
+    in property <string> disk-storage-note;
+    callback analyze-disk();
+    callback clean-disk();
+    // --- Software ---
+    in property <[SoftwareRow]> software-entries: [];
+    in property <[SoftwareRow]> software-preview: [];
+    in property <bool> software-refreshing;
+    in property <string> software-status;
+    in property <string> software-storage-note;
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> software-search-query: "";
+    callback refresh-software();
+    callback search-software();
+    in property <bool> software-online-supported;
+    in property <[ProgramUpgradeRow]> software-updates: [];
+    in property <bool> software-checking-updates;
+    in property <bool> software-updating;
+    in property <bool> software-uninstalling;
+    in property <bool> software-searched-updates: false;
+    in-out property <string> software-update-id: "";
+    in-out property <string> software-uninstall-id: "";
+    in property <string> software-last-scan: "";
+    in-out property <bool> software-auto-update: false;
+    in-out property <string> software-sort-id: "name";
+    callback check-software-updates();
+    callback update-software();
+    callback update-all-software();
+    callback uninstall-software();
+    callback sort-software();
+    callback toggle-software-auto-update();
+    // --- Drivers ---
+    in property <bool> drivers-supported;
+    in property <bool> drivers-online-supported;
+    in property <[DriverDeviceRow]> drivers-devices: [];
+    in property <[DriverUpdateRow]> drivers-updates: [];
+    in property <bool> drivers-refreshing;
+    in property <bool> drivers-searching;
+    in property <bool> drivers-installing;
+    in property <string> drivers-status;
+    in property <string> drivers-storage-note;
+    in-out property <string> drivers-search-query: "";
+    in-out property <string> drivers-install-id: "";
+    in-out property <string> drivers-toggle-id: "";
+    in-out property <string> drivers-select-id: "";
+    in-out property <bool> drivers-select-all-offers: false;
+    in property <int> drivers-selected-count: 0;
+    in property <int> drivers-offers-total: 0;
+    in property <int> drivers-total-devices: 0;
+    in property <int> drivers-problem-count: 0;
+    in property <bool> drivers-searched-online: false;
+    in property <DriverUpdateRow> drivers-selected-update: { id: "", title: "", detail: "", version: "", date: "", device: "", versions: "", selected: false, installed-version: "", installed-date: "", installed-provider: "", driver-package: "", available-provider: "" };
+    callback refresh-drivers();
+    callback search-drivers();
+    callback check-drivers-online();
+    callback install-driver();
+    callback toggle-driver-offer();
+    callback select-driver-offer();
+    callback select-all-driver-offers();
+    callback install-selected-drivers();
+    callback install-all-drivers();
+    // --- Privacy ---
+    in property <bool> privacy-supported;
+    in property <[PrivacyRow]> privacy-entries: [];
+    in property <bool> privacy-scanning;
+    in property <bool> privacy-cleaning;
+    in property <string> privacy-status;
+    in property <string> privacy-storage-note;
+    in property <int> privacy-selected-count: 0;
+    in property <string> privacy-selected-records: "0 records";
+    in property <string> privacy-selected-size: "0 B";
+    in-out property <string> privacy-toggle-id: "";
+    in-out property <bool> privacy-select-all-value: false;
+    callback scan-privacy();
+    callback clean-privacy();
+    callback toggle-privacy-trace();
+    callback select-all-privacy();
+    // --- Maintenance ---
+    in property <bool> maintenance-supported;
+    in property <[MaintenanceRow]> maintenance-entries: [];
+    in property <bool> maintenance-schedule-enabled;
+    in property <string> maintenance-schedule-day: "MON";
+    in-out property <string> maintenance-selected-day: "MON";
+    in property <string> maintenance-schedule-frequency: "WEEKLY";
+    in-out property <string> maintenance-selected-frequency: "WEEKLY";
+    in property <bool> maintenance-busy;
+    in property <string> maintenance-status;
+    in property <string> maintenance-storage-note;
+    in property <int> maintenance-scans-count: 0;
+    in property <int> maintenance-cleanups-count: 0;
+    in property <int> maintenance-actions-count: 0;
+    in property <string> maintenance-total-freed: "0 B";
+    in property <int> maintenance-total-files-deleted: 0;
+    in property <string> maintenance-executable: "";
+    callback refresh-maintenance();
+    callback set-maintenance-schedule();
+    callback remove-maintenance-schedule();
+    // --- Duplicates ---
+    in property <bool> duplicates-supported;
+    in property <[DuplicateGroupRow]> duplicates-entries: [];
+    in property <bool> duplicates-scanning;
+    in property <bool> duplicates-cleaning;
+    in property <bool> duplicates-incomplete;
+    in property <string> duplicates-root;
+    in property <string> duplicates-status;
+    in property <string> duplicates-storage-note;
+    in property <int> duplicates-groups-count: 0;
+    in property <int> duplicates-copies-count: 0;
+    in property <string> duplicates-reclaimable: "0 B";
+    in property <int> duplicates-files-scanned: 0;
+    in property <int> duplicates-selected-count: 0;
+    in property <string> duplicates-selected-size: "0 B";
+    in-out property <string> duplicates-toggle-id: "";
+    in-out property <bool> duplicates-select-all-value: false;
+    callback scan-duplicates();
+    callback clean-duplicates();
+    callback toggle-duplicate();
+    callback select-all-duplicates();
+    // --- Network ---
+    in property <bool> network-supported;
+    in property <[NetworkAdapterRow]> network-adapters: [];
+    in property <[NetworkCheckRow]> network-checks: [];
+    in property <bool> network-running;
+    in property <bool> network-flushing;
+    in property <string> network-status;
+    in property <string> network-storage-note;
+    callback run-network-checks();
+    callback flush-network-dns();
+    // --- Crash Monitor ---
+    in property <bool> crashes-supported;
+    in property <[CrashRow]> crashes-entries: [];
+    in property <bool> crashes-loading;
+    in property <string> crashes-status;
+    in property <string> crashes-storage-note;
+    callback refresh-crashes();
+    // --- Battery & Power ---
+    in property <bool> battery-supported;
+    in property <[BatteryRow]> battery-entries: [];
+    in property <bool> battery-loading;
+    in property <string> battery-status;
+    in property <string> battery-storage-note;
+    callback refresh-battery();
+    // --- Registry ---
+    in property <bool> registry-supported;
+    in property <[RegistryRow]> registry-entries: [];
+    in property <bool> registry-scanning;
+    in property <bool> registry-cleaning;
+    in property <bool> registry-searched: false;
+    in property <string> registry-status;
+    in property <string> registry-storage-note;
+    in property <int> registry-issues-count: 0;
+    in property <int> registry-categories-count: 0;
+    in property <int> registry-selected-count: 0;
+    in-out property <string> registry-toggle-id: "";
+    in-out property <bool> registry-select-all-value: false;
+    callback scan-registry();
+    callback clean-registry();
+    callback toggle-registry-issue();
+    callback select-all-registry();
+    // Sidebar collapse preference (manual override wins over auto width rules).
+    in-out property <bool> sidebar-collapsed: false;
+    in-out property <bool> sidebar-manual: false;
+    callback sidebar-preference-changed();
+    in-out property <int> current-page: 0;
+
+    // Mobile platforms always use bottom navigation; desktops switch by window width.
+    property <bool> bottom-nav: is-mobile-platform || self.width < Theme.breakpoint-tablet;
+    property <bool> compact-sidebar: !bottom-nav && self.width < Theme.breakpoint-desktop;
+    property <bool> effective-sidebar-compact: sidebar-manual ? sidebar-collapsed : compact-sidebar;
+
+    changed sidebar-collapsed => {
+        root.sidebar-preference-changed();
+    }
+
+    changed sidebar-manual => {
+        root.sidebar-preference-changed();
+    }
+
+    property <length> sidebar-width: bottom-nav ? 0px : effective-sidebar-compact ? 76px : 248px;
+
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: root.width;
+        height: root.height;
+        HorizontalLayout {
+            if !root.bottom-nav: Sidebar {
+                items: root.nav-items;
+                version: root.app-version;
+                compact: root.effective-sidebar-compact;
+                collapsed <=> root.sidebar-collapsed;
+                manual <=> root.sidebar-manual;
+                current <=> root.current-page;
+            }
+
+            Rectangle {
+                horizontal-stretch: 1;
+                if root.current-page == 0: DashboardScreen {
+                    data: root.dashboard;
+                    refreshing: root.refreshing;
+                    refresh => { root.refresh(); }
+                    wide: root.width - sidebar-width > 760px;
+                    health: root.health;
+                    junk-size: root.cleaner-total-size;
+                    junk-files: root.cleaner-total-files;
+                    drivers-count: root.drivers-updates.length;
+                    drivers-searched: root.drivers-searched-online;
+                    privacy-count: root.privacy-entries.length;
+                    software-count: root.software-updates.length;
+                    software-searched: root.software-searched-updates;
+                    startup-count: root.startup-entries.length;
+                    startup-disabled: root.startup-disabled-count;
+                    stats-freed: root.maintenance-total-freed;
+                    stats-files: root.maintenance-total-files-deleted;
+                    stats-scans: root.maintenance-scans-count;
+                    registry-count: root.registry-entries.length;
+                    registry-searched: root.registry-searched;
+                    open-scan => { root.current-page = 1; }
+                    open-junk => { root.current-page = 2; }
+                    open-drivers => { root.current-page = 7; }
+                    open-privacy => { root.current-page = 8; }
+                    open-software => { root.current-page = 6; }
+                    open-startup => { root.current-page = 3; }
+                    open-maintenance => { root.current-page = 9; }
+                    open-registry => { root.current-page = 14; }
+                }
+                if root.current-page == 1: ScanCenterScreen {
+                    data: root.scan;
+                    scanning: root.scanning;
+                    progress: root.scan-progress;
+                    step: root.scan-step;
+                    begin => { root.start-scan(); }
+                    cancel => { root.cancel-scan(); }
+                }
+                if root.current-page == 2: JunkCleanerScreen {
+                    categories: root.cleaner-categories;
+                    total-bytes: root.cleaner-total-bytes;
+                    total-size: root.cleaner-total-size;
+                    total-files: root.cleaner-total-files;
+                    category-count: root.cleaner-category-count;
+                    selected-bytes: root.cleaner-selected-bytes;
+                    selected-size: root.cleaner-selected-size;
+                    selected-files: root.cleaner-selected-files;
+                    preview: root.cleaner-preview;
+                    preview-category: root.cleaner-preview-category;
+                    cleaning: root.cleaner-cleaning;
+                    progress: root.cleaner-progress;
+                    step: root.cleaner-step;
+                    result: root.cleaner-result;
+                    storage-note: root.cleaner-storage-note;
+                    select-all-value <=> root.cleaner-select-all-value;
+                    toggle-category-index <=> root.cleaner-toggle-category-index;
+                    toggle-preview-index <=> root.cleaner-toggle-preview-index;
+                    cleaning-mode <=> root.cleaner-cleaning-mode;
+                    subtab-id <=> root.cleaner-subtab;
+                    sort-id <=> root.cleaner-sort-id;
+                    last-scan: root.cleaner-last-scan;
+                    status: root.cleaner-status;
+                    shortcuts: root.cleaner-shortcuts;
+                    shortcuts-scanning: root.cleaner-shortcuts-scanning;
+                    shortcuts-searched: root.cleaner-shortcuts-searched;
+                    shortcuts-supported: root.cleaner-shortcuts-supported;
+                    shortcuts-selected-count: root.cleaner-shortcuts-selected-count;
+                    shortcut-toggle-id <=> root.cleaner-shortcut-toggle-id;
+                    shortcuts-select-all-value <=> root.cleaner-shortcuts-select-all-value;
+                    select-all => { root.select-all-cleaner(); }
+                    toggle-category => { root.toggle-cleaner-category(); }
+                    toggle-preview => { root.toggle-cleaner-preview(); }
+                    start-scan => { root.start-cleaner-scan(); }
+                    run-clean => { root.run-cleaner-clean(); }
+                    cancel-clean => { root.cancel-cleaner(); }
+                    cleaning-mode-changed => { root.cleaning-mode-changed(); }
+                    subtab-changed => { root.cleaner-subtab-changed(); }
+                    sort-changed => { root.sort-cleaner(); }
+                    scan-shortcuts => { root.scan-shortcuts(); }
+                    clean-shortcuts => { root.clean-shortcuts(); }
+                    toggle-shortcut => { root.toggle-shortcut(); }
+                    select-all-shortcuts => { root.select-all-shortcuts(); }
+                    open-dashboard => { root.current-page = 0; }
+                    open-registry => { root.current-page = 14; }
+                    open-privacy => { root.current-page = 8; }
+                }
+                if root.current-page == 3: StartupManagerScreen {
+                    entries: root.startup-entries;
+                    toggling: root.startup-toggling;
+                    refreshing: root.startup-refreshing;
+                    refresh-status: root.startup-refresh-status;
+                    storage-note: root.startup-storage-note;
+                    last-result <=> root.startup-last-result;
+                    toggle-entry-id <=> root.startup-toggle-entry-id;
+                    toggle-entry => { root.toggle-startup-entry(); }
+                    refresh => { root.refresh-startup(); }
+                }
+                if root.current-page == 4: PerformanceScreen {
+                    snapshot: root.perf-snapshot;
+                    processes: root.perf-processes;
+                    history: root.perf-history;
+                    refreshing: root.perf-refreshing;
+                    storage-note: root.perf-storage-note;
+                    status: root.perf-status;
+                    sleep-pid <=> root.perf-sleep-pid;
+                    refresh => { root.refresh-perf(); }
+                    toggle-sleep => { root.toggle-sleep-process(); }
+                }
+                if root.current-page == 5: DiskAnalyzerScreen {
+                    analysis: root.disk-analysis;
+                    analyzing: root.disk-analyzing;
+                    cleaning: root.disk-cleaning;
+                    status: root.disk-status;
+                    storage-note: root.disk-storage-note;
+                    analyze => { root.analyze-disk(); }
+                    clean => { root.clean-disk(); }
+                    refresh => { root.refresh(); }
+                }
+                if root.current-page == 6: SoftwareScreen {
+                    entries: root.software-entries;
+                    preview: root.software-preview;
+                    updates: root.software-updates;
+                    refreshing: root.software-refreshing;
+                    checking-updates: root.software-checking-updates;
+                    updating: root.software-updating;
+                    uninstalling: root.software-uninstalling;
+                    online-supported: root.software-online-supported;
+                    searched-updates: root.software-searched-updates;
+                    status: root.software-status;
+                    storage-note: root.software-storage-note;
+                    search-query <=> root.software-search-query;
+                    update-id <=> root.software-update-id;
+                    uninstall-id <=> root.software-uninstall-id;
+                    last-scan: root.software-last-scan;
+                    auto-update <=> root.software-auto-update;
+                    sort-id <=> root.software-sort-id;
+                    refresh => { root.refresh-software(); }
+                    search => { root.search-software(); }
+                    check-updates => { root.check-software-updates(); }
+                    update-program => { root.update-software(); }
+                    update-all => { root.update-all-software(); }
+                    uninstall-program => { root.uninstall-software(); }
+                    sort-changed => { root.sort-software(); }
+                    toggle-auto-update => { root.toggle-software-auto-update(); }
+                    open-performance => { root.current-page = 4; }
+                    open-maintenance => { root.current-page = 9; }
+                    open-dashboard => { root.current-page = 0; }
+                }
+                if root.current-page == 7 && root.drivers-supported: DriversScreen {
+                    entries: root.drivers-devices;
+                    updates: root.drivers-updates;
+                    refreshing: root.drivers-refreshing;
+                    searching: root.drivers-searching;
+                    installing: root.drivers-installing;
+                    online-supported: root.drivers-online-supported;
+                    status: root.drivers-status;
+                    storage-note: root.drivers-storage-note;
+                    search-query <=> root.drivers-search-query;
+                    install-id <=> root.drivers-install-id;
+                    toggle-id <=> root.drivers-toggle-id;
+                    select-id <=> root.drivers-select-id;
+                    select-all-offers <=> root.drivers-select-all-offers;
+                    selected-count: root.drivers-selected-count;
+                    offers-total: root.drivers-offers-total;
+                    total-devices: root.drivers-total-devices;
+                    problem-count: root.drivers-problem-count;
+                    searched-online: root.drivers-searched-online;
+                    selected-update: root.drivers-selected-update;
+                    refresh => { root.refresh-drivers(); }
+                    search => { root.search-drivers(); }
+                    check-online => { root.check-drivers-online(); }
+                    install-update => { root.install-driver(); }
+                    toggle-offer => { root.toggle-driver-offer(); }
+                    select-offer => { root.select-driver-offer(); }
+                    select-all-offers-changed => { root.select-all-driver-offers(); }
+                    install-selected => { root.install-selected-drivers(); }
+                    install-all => { root.install-all-drivers(); }
+                }
+                if root.current-page == 7 && !root.drivers-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 8 && root.privacy-supported: PrivacyScreen {
+                    entries: root.privacy-entries;
+                    scanning: root.privacy-scanning;
+                    cleaning: root.privacy-cleaning;
+                    status: root.privacy-status;
+                    storage-note: root.privacy-storage-note;
+                    selected-count: root.privacy-selected-count;
+                    selected-records: root.privacy-selected-records;
+                    selected-size: root.privacy-selected-size;
+                    toggle-id <=> root.privacy-toggle-id;
+                    select-all-value <=> root.privacy-select-all-value;
+                    scan => { root.scan-privacy(); }
+                    clean => { root.clean-privacy(); }
+                    toggle-trace => { root.toggle-privacy-trace(); }
+                    select-all-changed => { root.select-all-privacy(); }
+                }
+                if root.current-page == 8 && !root.privacy-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 9 && root.maintenance-supported: MaintenanceScreen {
+                    entries: root.maintenance-entries;
+                    schedule-enabled: root.maintenance-schedule-enabled;
+                    schedule-day: root.maintenance-schedule-day;
+                    selected-day <=> root.maintenance-selected-day;
+                    schedule-frequency: root.maintenance-schedule-frequency;
+                    selected-frequency <=> root.maintenance-selected-frequency;
+                    busy: root.maintenance-busy;
+                    status: root.maintenance-status;
+                    storage-note: root.maintenance-storage-note;
+                    scans-count: root.maintenance-scans-count;
+                    cleanups-count: root.maintenance-cleanups-count;
+                    actions-count: root.maintenance-actions-count;
+                    total-freed: root.maintenance-total-freed;
+                    executable: root.maintenance-executable;
+                    refresh => { root.refresh-maintenance(); }
+                    set-schedule => { root.set-maintenance-schedule(); }
+                    remove-schedule => { root.remove-maintenance-schedule(); }
+                }
+                if root.current-page == 9 && !root.maintenance-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 10 && root.duplicates-supported: DuplicatesScreen {
+                    entries: root.duplicates-entries;
+                    scanning: root.duplicates-scanning;
+                    cleaning: root.duplicates-cleaning;
+                    incomplete: root.duplicates-incomplete;
+                    root-path: root.duplicates-root;
+                    status: root.duplicates-status;
+                    storage-note: root.duplicates-storage-note;
+                    groups-count: root.duplicates-groups-count;
+                    copies-count: root.duplicates-copies-count;
+                    reclaimable: root.duplicates-reclaimable;
+                    files-scanned: root.duplicates-files-scanned;
+                    selected-count: root.duplicates-selected-count;
+                    selected-size: root.duplicates-selected-size;
+                    toggle-id <=> root.duplicates-toggle-id;
+                    select-all-value <=> root.duplicates-select-all-value;
+                    scan => { root.scan-duplicates(); }
+                    clean => { root.clean-duplicates(); }
+                    toggle-duplicate => { root.toggle-duplicate(); }
+                    select-all-changed => { root.select-all-duplicates(); }
+                }
+                if root.current-page == 10 && !root.duplicates-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 11 && root.network-supported: NetworkScreen {
+                    adapters: root.network-adapters;
+                    checks: root.network-checks;
+                    running: root.network-running;
+                    flushing: root.network-flushing;
+                    status: root.network-status;
+                    storage-note: root.network-storage-note;
+                    run-checks => { root.run-network-checks(); }
+                    flush-dns => { root.flush-network-dns(); }
+                }
+                if root.current-page == 11 && !root.network-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 12 && root.crashes-supported: CrashesScreen {
+                    entries: root.crashes-entries;
+                    loading: root.crashes-loading;
+                    status: root.crashes-status;
+                    storage-note: root.crashes-storage-note;
+                    refresh => { root.refresh-crashes(); }
+                }
+                if root.current-page == 12 && !root.crashes-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 13 && root.battery-supported: BatteryScreen {
+                    entries: root.battery-entries;
+                    loading: root.battery-loading;
+                    status: root.battery-status;
+                    storage-note: root.battery-storage-note;
+                    refresh => { root.refresh-battery(); }
+                }
+                if root.current-page == 13 && !root.battery-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page == 14 && root.registry-supported: RegistryScreen {
+                    entries: root.registry-entries;
+                    scanning: root.registry-scanning;
+                    cleaning: root.registry-cleaning;
+                    searched: root.registry-searched;
+                    status: root.registry-status;
+                    storage-note: root.registry-storage-note;
+                    issues-count: root.registry-issues-count;
+                    categories-count: root.registry-categories-count;
+                    selected-count: root.registry-selected-count;
+                    toggle-id <=> root.registry-toggle-id;
+                    select-all-value <=> root.registry-select-all-value;
+                    scan => { root.scan-registry(); }
+                    clean => { root.clean-registry(); }
+                    toggle-issue => { root.toggle-registry-issue(); }
+                    select-all-changed => { root.select-all-registry(); }
+                }
+                if root.current-page == 14 && !root.registry-supported: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+                if root.current-page > 14 && root.current-page < root.nav-items.length: ModuleScreen {
+                    item: root.nav-items[root.current-page];
+                }
+            }
+        }
+
+        if root.bottom-nav: BottomNav {
+            items: root.nav-items;
+            current <=> root.current-page;
+        }
+    }
+}

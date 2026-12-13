@@ -1,0 +1,394 @@
+// Data shared between Rust (tuneup-ui) and the Slint screens.
+export struct NavItem {
+    id: string,
+    title: string,
+    initial: string,
+    summary: string,
+    note: string,
+    // 0 implemented, 1 planned, 2 guidance only, 3 not applicable
+    availability: int,
+}
+
+export struct Metric {
+    label: string,
+    value: string,
+}
+
+export struct DiskRow {
+    title: string,
+    detail: string,
+    // 0-100
+    percent: float,
+}
+
+// Last scan summary shown on the dashboard. score is -1 when there is no scored scan.
+export struct HealthSummary {
+    score: int,
+    // 0 good, 1 needs attention, 2 poor
+    band: int,
+    when: string,
+}
+
+export struct FindingRow {
+    title: string,
+    detail: string,
+    // 0 info, 1 warning, 2 critical
+    severity: int,
+    points: int,
+}
+
+export struct CategoryRow {
+    title: string,
+    // 0 completed, 1 skipped, 2 failed, 3 cancelled
+    status-kind: int,
+    status-text: string,
+    findings: [FindingRow],
+}
+
+export struct HistoryRow {
+    when: string,
+    // -1 when the scan could not be scored
+    score: int,
+    detail: string,
+}
+
+export struct ScanData {
+    has-result: bool,
+    // -1 when nothing could be scored
+    score: int,
+    // 0 good, 1 needs attention, 2 poor
+    band: int,
+    summary: string,
+    when: string,
+    categories: [CategoryRow],
+    deductions: [Metric],
+    history: [HistoryRow],
+    // Set when the history database could not be opened or written.
+    storage-note: string,
+}
+
+// ----- Junk Cleaner -----
+
+// One cleanup category offered to the user. `selected` is two-way bound to the
+// on-screen checkbox so the user picks what to clean.
+export struct CleanCategoryItem {
+    id: string,
+    title: string,
+    description: string,
+    safety-note: string,
+    selected: bool,
+    size-bytes: int,
+    size: string,
+    file-count: int,
+    available: bool,
+    note: string,
+}
+
+// One broken shortcut (target missing).
+export struct ShortcutRow {
+    id: string,
+    name: string,
+    path: string,
+    target: string,
+    selected: bool,
+}
+
+// One disposable file shown in a category preview.
+export struct CleanFileItem {
+    path: string,
+    size-bytes: int,
+    size: string,
+}
+
+// Outcome of a cleanup run, shown after the user confirms deletion.
+export struct CleanResultData {
+    completed: bool,
+    bytes-freed: string,
+    files-deleted: int,
+    error-count: int,
+    summary: string,
+}
+
+// ----- Performance Monitor -----
+
+// One instantaneous performance reading shown in the UI.
+export struct PerfSnapshot {
+    cpu-percent: float,
+    memory-percent: float,
+    // Pre-formatted by Rust (e.g. "8.1 GB"): byte counts exceed Slint's
+    // i32 `int`, so raw values wrap to negative numbers.
+    memory-used-bytes: string,
+    memory-total-bytes: string,
+    disk-read-bytes: string,
+    disk-write-bytes: string,
+    battery-percent: float,
+    battery-charging: bool,
+    battery-time-remaining: int, // minutes, -1 when unavailable
+}
+
+// One running process row.
+export struct ProcessRow {
+    pid: int,
+    name: string,
+    cpu-percent: float,
+    memory-bytes: string,
+    sleeping: bool,
+}
+
+// One historical sample for graphing.
+export struct HistoryPoint {
+    t-unix: int,
+    cpu-percent: float,
+    memory-percent: float,
+    disk-read-bytes: int,
+    disk-write-bytes: int,
+}
+
+// ----- Startup Manager -----
+
+// One startup entry shown in the UI.
+export struct StartupEntryRow {
+    id: string,
+    name: string,
+    command: string,
+    location: string,
+    enabled: bool,
+    impact: int, // 0 none, 1 low, 2 medium, 3 high
+}
+
+// Outcome of toggling a startup entry.
+export struct StartupToggleResult {
+    success: bool,
+    error: string,
+}
+
+// ----- Software -----
+
+// One installed application. `size` and `location` are pre-formatted by
+// Rust ("Not reported" when the OS does not provide them).
+export struct SoftwareRow {
+    id: string,
+    name: string,
+    publisher: string,
+    version: string,
+    location: string,
+    size: string,
+    uninstallable: bool,
+    initial: string,
+    installed: string,
+}
+
+// One program upgrade offered by winget.
+export struct ProgramUpgradeRow {
+    id: string,
+    name: string,
+    current: string,
+    available: string,
+    source: string,
+}
+
+// ----- Drivers -----
+
+// One connected device. `detail`/`driver` are pre-composed by Rust.
+// kind: 0 neutral, 1 healthy (started/bound), 3 critical (problem)
+export struct DriverDeviceRow {
+    id: string,
+    name: string,
+    detail: string,
+    status: string,
+    kind: int,
+    driver: string,
+}
+
+// One driver update offered by Windows Update, matched to its scanned
+// device where Windows Update's model matches the device name.
+// `versions` is pre-composed ("10.1.6.2 → 19.5.19.124" style).
+export struct DriverUpdateRow {
+    id: string,
+    title: string,
+    detail: string,
+    version: string,
+    date: string,
+    device: string,
+    versions: string,
+    selected: bool,
+    installed-version: string,
+    installed-date: string,
+    installed-provider: string,
+    driver-package: string,
+    available-provider: string,
+}
+
+// ----- Privacy -----
+
+// One privacy trace item (counts/sizes only — never actual history data).
+export struct PrivacyRow {
+    id: string,
+    title: string,
+    detail: string,
+    records: string,
+    size: string,
+    selected: bool,
+}
+
+// ----- Maintenance -----
+
+// One merged timeline entry (health scan, junk cleanup, or logged action).
+export struct MaintenanceRow {
+    id: string,
+    when: string,
+    title: string,
+    detail: string,
+    success: bool,
+}
+
+// ----- Duplicates -----
+
+// One file inside a duplicate group. The first file in each group is the
+// keeper (keeper=true, never selectable for deletion).
+export struct DuplicateFileRow {
+    id: string,
+    name: string,
+    path: string,
+    size: string,
+    keeper: bool,
+    selected: bool,
+}
+
+// One set of identical files.
+export struct DuplicateGroupRow {
+    id: string,
+    title: string,
+    detail: string,
+    files: [DuplicateFileRow],
+}
+
+// ----- Network -----
+
+export struct NetworkAdapterRow {
+    id: string,
+    name: string,
+    detail: string,
+    ipv4: string,
+    gateway: string,
+    dns: string,
+}
+
+// One diagnostic check outcome. kind: 0 neutral, 1 healthy, 2 warning, 3 critical.
+export struct NetworkCheckRow {
+    id: string,
+    title: string,
+    detail: string,
+    label: string,
+    kind: int,
+}
+
+// ----- Crash Monitor -----
+
+// One recent crash/system error. kind: 0 neutral, 1 healthy, 2 warning, 3 critical.
+export struct CrashRow {
+    id: string,
+    when: string,
+    title: string,
+    detail: string,
+    kind-label: string,
+    kind: int,
+}
+
+// ----- Battery & Power -----
+
+// One battery with pre-formatted detail strings ("Not reported" when the
+// OS does not provide a value).
+export struct BatteryRow {
+    id: string,
+    title: string,
+    state: string,
+    charge: float,
+    charge-text: string,
+    health-text: string,
+    health-percent: float,
+    health-status: string,
+    health-kind: int,
+    maximum-capacity: string,
+    cycles: string,
+    technology: string,
+    temperature: string,
+    voltage: string,
+    power: string,
+    energy-now: string,
+    energy-full: string,
+    energy-design: string,
+    time-label: string,
+    time-value: string,
+}
+
+// ----- Registry -----
+
+export struct RegistryRow {
+    id: string,
+    title: string,
+    category: string,
+    detail: string,
+    selected: bool,
+}
+
+// ----- Disk Analyzer -----
+
+// One category in the storage breakdown. Byte fields are pre-formatted
+// strings from Rust (raw counts exceed Slint's i32 `int`); `percent` is
+// computed in Rust from the u64 totals.
+export struct CategoryBreakdownRow {
+    category: string,
+    bytes: string,
+    file-count: int,
+    percent: float,
+}
+
+// One large file.
+export struct LargeFileRow {
+    path: string,
+    size-bytes: string,
+    category: string,
+}
+
+// One old file.
+export struct OldFileRow {
+    path: string,
+    size-bytes: string,
+    days-old: int,
+}
+
+// One folder with its total size.
+export struct FolderUsageRow {
+    path: string,
+    size-bytes: string,
+    file-count: int,
+}
+
+// Outcome of a disk analysis run.
+export struct DiskAnalysisResult {
+    root: string,
+    total-bytes: string,
+    total-files: int,
+    total-folders: int,
+    incomplete: bool,
+    categories: [CategoryBreakdownRow],
+    large-files: [LargeFileRow],
+    old-files: [OldFileRow],
+    folders: [FolderUsageRow],
+}
+
+// Everything the dashboard shows. Percent fields are negative when the OS did not report a value.
+export struct DashboardData {
+    loaded: bool,
+    os-rows: [Metric],
+    cpu-percent: float,
+    cpu-rows: [Metric],
+    memory-percent: float,
+    memory-rows: [Metric],
+    disks: [DiskRow],
+    // 0 present, 1 no battery, 2 detection unsupported on this platform
+    battery-kind: int,
+    battery-percent: float,
+    battery-rows: [Metric],
+}

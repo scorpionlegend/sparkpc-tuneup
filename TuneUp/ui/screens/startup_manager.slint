@@ -1,0 +1,186 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
+import { StartupEntryRow, StartupToggleResult } from "../models.slint";
+
+export component StartupManagerScreen inherits Rectangle {
+    in property <[StartupEntryRow]> entries;
+    in property <bool> toggling;
+    in property <bool> refreshing;
+    in property <string> refresh-status;
+    in property <string> storage-note;
+
+    callback toggle-entry();
+    callback refresh();
+
+    in-out property <StartupToggleResult> last-result: { success: false, error: "" };
+    // Carried across the component boundary because .slint handlers cannot
+    // receive callback arguments.
+    in-out property <string> toggle-entry-id: "";
+
+    // Ticks while busy so the status text/bar visibly animate.
+    property <int> busy-tick: 0;
+
+    Timer {
+        interval: 400ms;
+        running: root.refreshing || root.toggling;
+        triggered => {
+            root.busy-tick = root.busy-tick + 1;
+        }
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                VerticalLayout {
+                    horizontal-stretch: 1;
+                    spacing: 4px;
+                    Text { text: "Startup Manager"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                    Text {
+                        text: "Review and disable programs that launch at startup. Changes require your confirmation.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+                Rectangle {
+                    width: root.refreshing ? 132px : root.toggling ? 116px : 96px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: refresh-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.refreshing ? "Refreshing startup list" : "Refresh startup list";
+                    Text {
+                        text: root.refreshing ? "Refreshing…" : root.toggling ? "Working…" : "Refresh";
+                        color: root.refreshing || root.toggling ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                    }
+                    refresh-btn := TouchArea {
+                        enabled: !root.toggling && !root.refreshing;
+                        clicked => { root.refresh(); }
+                    }
+                }
+            }
+
+            if root.refreshing: Text {
+                text: "Refreshing startup entries" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.refreshing: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.toggling: Text {
+                text: "Updating startup entry" + (Math.mod(root.busy-tick, 3) == 0 ? "." : Math.mod(root.busy-tick, 3) == 1 ? ".." : "...");
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+            }
+
+            if root.toggling: UsageBar {
+                percent: Math.mod(root.busy-tick, 2) == 0 ? 30 : 70;
+            }
+
+            if root.refresh-status != "" && !root.refreshing: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.refresh-status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            Card {
+                heading: "HOW IT WORKS";
+                Text {
+                    text: "Each entry is an application configured to launch when you log in. Disabling an entry "
+                        + "prevents it from starting automatically; it can still be launched manually. "
+                        + "SparkPC does not uninstall anything. Use caution when disabling entries you do not recognize.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Startup entries list -----
+            Card {
+                heading: "STARTUP ENTRIES (" + root.entries.length + ")";
+                if root.entries.length == 0: Text {
+                    text: root.refreshing ? "Loading startup entries…" : "No startup entries found.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                for entry in root.entries: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.command; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; overflow: elide; }
+                        Text { text: entry.location; color: Theme.text-muted; font-size: Theme.font-caption; }
+                    }
+                    Badge {
+                        text: entry.impact == 0 ? "None" : entry.impact == 1 ? "Low" : entry.impact == 2 ? "Medium" : "High";
+                        kind: entry.impact;
+                    }
+                    toggle := Rectangle {
+                        width: 44px;
+                        height: 24px;
+                        border-radius: 999px;
+                        background: entry.enabled ? Theme.accent : Theme.surface-raised;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        animate background { duration: Theme.anim; }
+                        knob := Rectangle {
+                            x: entry.enabled ? 20px : 0px;
+                            width: 20px;
+                            height: 20px;
+                            border-radius: 999px;
+                            background: white;
+                            animate x { duration: Theme.anim; }
+                        }
+                        ta := TouchArea {
+                            enabled: !root.toggling && !root.refreshing;
+                            clicked => {
+                                root.toggle-entry-id = entry.id;
+                                root.toggle-entry();
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ----- Result -----
+            if root.last-result.success || root.last-result.error != "": Card {
+                heading: "RESULT";
+                if root.last-result.success: Text {
+                    text: "Startup entry updated successfully.";
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                }
+                if !root.last-result.success: Text {
+                    text: root.last-result.error;
+                    color: Theme.critical;
+                    font-size: Theme.font-body;
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,911 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, UsageBar } from "../components/card.slint";
+import { NavIcon } from "../components/navigation.slint";
+import {
+    CleanCategoryItem,
+    CleanFileItem,
+    CleanResultData,
+    ShortcutRow,
+} from "../models.slint";
+
+component CategoryRow inherits Rectangle {
+    in property <CleanCategoryItem> cat;
+    in property <int> index;
+    in property <bool> expanded;
+    in property <[CleanFileItem]> preview;
+
+    in-out property <int> toggle-index: -1;
+    in-out property <int> preview-index: -1;
+
+    callback toggle-category();
+    callback toggle-preview();
+
+    border-radius: Theme.radius-control;
+    background: root.cat.selected ? Theme.accent-soft : transparent;
+
+    VerticalLayout {
+        padding: Theme.space-s;
+        spacing: Theme.space-s;
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            TouchArea {
+                width: 20px;
+                enabled: root.cat.available;
+                clicked => {
+                    root.toggle-index = root.index;
+                    root.toggle-category();
+                }
+                Rectangle {
+                    width: 20px;
+                    height: 20px;
+                    y: 2px;
+                    border-radius: Theme.radius-control / 2;
+                    background: root.cat.selected ? Theme.accent : Theme.surface-raised;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    animate background { duration: Theme.anim; }
+                    if root.cat.selected: Text {
+                        text: "✓";
+                        color: white;
+                        font-size: 12px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 2px;
+                Text {
+                    text: root.cat.available ? root.cat.title : root.cat.title + " (not available)";
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+                Text {
+                    text: root.cat.description;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+                if root.cat.safety-note != "": Text {
+                    text: root.cat.safety-note;
+                    color: Theme.text-faint;
+                    font-size: 10px;
+                    wrap: word-wrap;
+                }
+                if root.cat.note != "": Text {
+                    text: root.cat.note;
+                    color: Theme.warning;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                }
+            }
+            Text {
+                text: root.cat.size;
+                color: root.cat.file-count > 0 ? Theme.warning : Theme.text-muted;
+                font-size: Theme.font-body;
+                font-weight: 600;
+                width: 100px;
+                horizontal-alignment: end;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.cat.file-count + "";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+                width: 64px;
+                horizontal-alignment: end;
+                vertical-alignment: center;
+            }
+            TouchArea {
+                width: 52px;
+                clicked => {
+                    root.preview-index = root.index;
+                    root.toggle-preview();
+                }
+                Rectangle {
+                    width: 52px;
+                    height: 24px;
+                    background: transparent;
+                    Text {
+                        text: root.expanded ? "Less" : "... ›";
+                        color: root.expanded ? Theme.accent : Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+        if root.expanded: VerticalLayout {
+            spacing: Theme.space-s;
+            if root.preview.length == 0: Text {
+                text: "No files to preview.";
+                color: Theme.text-muted;
+                font-size: Theme.font-body;
+            }
+            for file in root.preview: HorizontalLayout {
+                spacing: Theme.space-s;
+                Rectangle {
+                    width: 6px;
+                    height: 6px;
+                    y: 6px;
+                    border-radius: 3px;
+                    background: Theme.border;
+                }
+                Text {
+                    text: file.path;
+                    color: Theme.text;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                    overflow: elide;
+                    horizontal-stretch: 1;
+                }
+                Text { text: file.size; color: Theme.text-faint; font-size: Theme.font-caption; width: 60px; horizontal-alignment: end; }
+            }
+            if root.preview.length > 30: Text {
+                text: "…and more. Select this category to clean all " + root.cat.file-count + " files.";
+                color: Theme.text-faint;
+                font-size: Theme.font-caption;
+            }
+        }
+    }
+}
+
+export component JunkCleanerScreen inherits Rectangle {
+    in property <[CleanCategoryItem]> categories;
+    in property <int> total-bytes;
+    in property <string> total-size;
+    in property <int> total-files;
+    in property <int> selected-bytes;
+    in property <string> selected-size;
+    in property <int> selected-files;
+    in property <[CleanFileItem]> preview;
+    in property <int> preview-category;
+    in property <bool> cleaning;
+    in property <float> progress;
+    in property <string> step;
+    in property <CleanResultData> result;
+    in property <string> storage-note;
+    in property <int> category-count;
+    in property <string> last-scan;
+    in property <string> status;
+    in property <[ShortcutRow]> shortcuts;
+    in property <bool> shortcuts-scanning;
+    in property <bool> shortcuts-searched;
+    in property <bool> shortcuts-supported;
+    in property <int> shortcuts-selected-count;
+
+    // Carried across the component boundary because handlers cannot
+    // receive callback arguments.
+    in-out property <int> toggle-category-index: -1;
+    in-out property <int> toggle-preview-index: -1;
+    in-out property <bool> select-all-value: false;
+    in-out property <string> cleaning-mode: "BASIC";
+    in-out property <string> sort-id: "size";
+    in-out property <string> shortcut-toggle-id: "";
+    in-out property <bool> shortcuts-select-all-value: false;
+
+    callback select-all();
+    callback toggle-category();
+    callback toggle-preview();
+    callback start-scan();
+    callback run-clean();
+    callback cancel-clean();
+    callback cleaning-mode-changed();
+    callback sort-changed();
+    callback scan-shortcuts();
+    callback clean-shortcuts();
+    callback toggle-shortcut();
+    callback select-all-shortcuts();
+    callback open-dashboard();
+    callback subtab-changed();
+    callback open-registry();
+    callback open-privacy();
+
+    property <bool> has-selection: selected-files > 0;
+    property <bool> all-selected: selected-files == total-files && total-files > 0;
+    property <bool> show-result: result.completed;
+    in-out property <string> subtab-id: "disk";
+    property <bool> show-how: false;
+    property <bool> confirm-clean: false;
+    property <bool> confirm-shortcuts: false;
+    property <bool> busy: root.cleaning || root.shortcuts-scanning;
+
+    changed categories => {
+        root.confirm-clean = false;
+    }
+
+    changed shortcuts => {
+        root.confirm-shortcuts = false;
+    }
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-l;
+            alignment: start;
+
+            // ----- Breadcrumb header -----
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Rectangle {
+                    width: 36px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: back-btn.has-hover ? Theme.surface-raised : transparent;
+                    accessible-role: button;
+                    accessible-label: "Back to Dashboard";
+                    Text { text: "‹"; color: Theme.text-muted; font-size: 24px; }
+                    back-btn := TouchArea { clicked => { root.open-dashboard(); } }
+                }
+                NavIcon {
+                    icon-id: "dashboard";
+                    tint: Theme.text-faint;
+                    y: 10px;
+                }
+                Text {
+                    text: "›";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
+                Text {
+                    text: "Clean junk";
+                    color: Theme.text;
+                    font-size: Theme.font-title;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 24px;
+                    height: 24px;
+                    y: 8px;
+                    border-radius: 12px;
+                    background: transparent;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "About what is safe to remove";
+                    Text { text: "i"; color: Theme.text-muted; font-size: Theme.font-caption; font-weight: 700; }
+                    info-btn := TouchArea {
+                        clicked => {
+                            root.show-how = !root.show-how;
+                        }
+                    }
+                }
+                Rectangle {
+                    horizontal-stretch: 1;
+                    height: 1px;
+                    background: transparent;
+                }
+                if root.last-scan != "": Text {
+                    text: "Last scan: " + root.last-scan;
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: root.cleaning ? 132px : 104px;
+                    height: 40px;
+                    border-radius: Theme.radius-control;
+                    background: rescan-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: root.cleaning ? "Scanning for junk" : "Re-scan for junk";
+                    Text {
+                        text: root.cleaning ? "Scanning…" : "RE-SCAN";
+                        color: root.cleaning ? Theme.text-muted : Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                    }
+                    rescan-btn := TouchArea {
+                        enabled: !root.busy;
+                        clicked => { root.start-scan(); }
+                    }
+                }
+            }
+
+            // ----- Sub-tabs -----
+            HorizontalLayout {
+                spacing: Theme.space-m;
+                Rectangle {
+                    width: 136px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.subtab-id == "disk" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "junk-cleaner"; tint: root.subtab-id == "disk" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Disk Cleaner"; color: root.subtab-id == "disk" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.subtab-id == "disk" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.subtab-id == "disk": Rectangle { y: 36px; height: 2px; background: Theme.healthy; }
+                    TouchArea { clicked => { root.subtab-id = "disk"; root.subtab-changed(); } }
+                }
+                Rectangle {
+                    width: 150px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.subtab-id == "browser" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "privacy"; tint: root.subtab-id == "browser" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Browser Cleaner"; color: root.subtab-id == "browser" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.subtab-id == "browser" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.subtab-id == "browser": Rectangle { y: 36px; height: 2px; background: Theme.healthy; }
+                    TouchArea { clicked => { root.subtab-id = "browser"; root.subtab-changed(); } }
+                }
+                Rectangle {
+                    width: 186px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.subtab-id == "registry" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "registry"; tint: root.subtab-id == "registry" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Broken Registry Keys"; color: root.subtab-id == "registry" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.subtab-id == "registry" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.subtab-id == "registry": Rectangle { y: 36px; height: 2px; background: Theme.healthy; }
+                    TouchArea { clicked => { root.subtab-id = "registry"; root.subtab-changed(); } }
+                }
+                Rectangle {
+                    width: 162px;
+                    height: 38px;
+                    border-radius: Theme.radius-control;
+                    background: root.subtab-id == "shortcuts" ? Theme.accent-soft : transparent;
+                    HorizontalLayout {
+                        alignment: center;
+                        spacing: 6px;
+                        NavIcon { icon-id: "shortcuts"; tint: root.subtab-id == "shortcuts" ? Theme.accent : Theme.text-muted; }
+                        Text { text: "Broken Shortcuts"; color: root.subtab-id == "shortcuts" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.subtab-id == "shortcuts" ? 700 : 400; vertical-alignment: center; }
+                    }
+                    if root.subtab-id == "shortcuts": Rectangle { y: 36px; height: 2px; background: Theme.healthy; }
+                    TouchArea { clicked => { root.subtab-id = "shortcuts"; root.subtab-changed(); } }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.subtab-id == "disk" ? "Remove unnecessary and temporary files to keep your PC optimized." : root.subtab-id == "browser" ? "Browser caches take space — clear them here, and history/cookies in Privacy." : root.subtab-id == "registry" ? "Broken registry references live in the Registry tab." : "Shortcuts whose targets no longer exist.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 76px;
+                    height: 22px;
+                    accessible-role: button;
+                    accessible-label: "Learn what is safe to remove";
+                    Text { text: "Learn more"; color: Theme.accent; font-size: Theme.font-body; font-weight: 600; }
+                    TouchArea {
+                        clicked => {
+                            root.show-how = !root.show-how;
+                        }
+                    }
+                }
+            }
+
+            // ----- Cleaning mode -----
+            if root.subtab-id == "disk" || root.subtab-id == "browser": HorizontalLayout {
+                spacing: Theme.space-s;
+                Text {
+                    text: "Cleaning mode:";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
+                Rectangle {
+                    width: 76px;
+                    height: 34px;
+                    border-radius: 999px;
+                    background: root.cleaning-mode == "BASIC" ? Theme.healthy : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "Basic cleaning mode";
+                    Text { text: "Basic"; color: root.cleaning-mode == "BASIC" ? black : Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    TouchArea {
+                        enabled: !root.busy;
+                        clicked => {
+                            root.cleaning-mode = "BASIC";
+                            root.cleaning-mode-changed();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 76px;
+                    height: 34px;
+                    border-radius: 999px;
+                    background: root.cleaning-mode == "FULL" ? Theme.healthy : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "Full cleaning mode";
+                    Text { text: "Full"; color: root.cleaning-mode == "FULL" ? black : Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    TouchArea {
+                        enabled: !root.busy;
+                        clicked => {
+                            root.cleaning-mode = "FULL";
+                            root.cleaning-mode-changed();
+                        }
+                    }
+                }
+                Rectangle {
+                    width: 86px;
+                    height: 34px;
+                    border-radius: 999px;
+                    background: root.cleaning-mode == "CUSTOM" ? Theme.healthy : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "Custom cleaning mode";
+                    Text { text: "Custom"; color: root.cleaning-mode == "CUSTOM" ? black : Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    TouchArea {
+                        enabled: !root.busy;
+                        clicked => {
+                            root.cleaning-mode = "CUSTOM";
+                            root.cleaning-mode-changed();
+                        }
+                    }
+                }
+                Text {
+                    horizontal-stretch: 1;
+                    text: "Basic preselects temp & cache categories (not the Recycle Bin). Ticking anything switches to Custom.";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    wrap: word-wrap;
+                    vertical-alignment: center;
+                }
+            }
+
+            if root.cleaning: HorizontalLayout {
+                spacing: Theme.space-m;
+                Text {
+                    text: root.step;
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                }
+                UsageBar {
+                    horizontal-stretch: 1;
+                    percent: root.progress * 100;
+                }
+            }
+
+            if root.status != "" && !root.busy: Card {
+                heading: "STATUS";
+                Text {
+                    text: root.status;
+                    color: Theme.healthy;
+                    font-size: Theme.font-body;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+            }
+
+            if storage-note != "": Card {
+                heading: "STORAGE";
+                Text { text: storage-note; color: Theme.warning; font-size: Theme.font-body; wrap: word-wrap; }
+            }
+
+            if root.show-how: Card {
+                heading: "WHAT IS SAFE TO REMOVE";
+                Text {
+                    text: "SparkPC only shows files in well-known temporary and cache locations: system temp, "
+                        + "application caches, thumbnail caches, the Recycle Bin / Trash, and browser caches. "
+                        + "Your documents, photos, and operating system files are never listed or deleted. "
+                        + "Broken shortcuts are listed under their own tab; broken registry references live in the Registry tab.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Categories table (Disk / Browser) -----
+            if root.subtab-id == "disk" || root.subtab-id == "browser": Card {
+                heading: root.subtab-id == "disk" ? "FILES TO CLEAN — " + root.total-size + " (" + root.total-files + " items)" : "BROWSER CACHE FILES";
+
+                HorizontalLayout {
+                    spacing: Theme.space-s;
+                    alignment: start;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => { root.select-all-value = !root.all-selected; root.select-all(); }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: root.all-selected ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if root.all-selected: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Name";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        font-weight: 600;
+                        horizontal-stretch: 1;
+                        vertical-alignment: center;
+                    }
+                    Rectangle {
+                        width: 100px;
+                        height: 22px;
+                        accessible-role: button;
+                        accessible-label: "Sort by size";
+                        Text {
+                            x: 0px;
+                            width: parent.width;
+                            text: root.sort-id == "size" ? "Size ↓" : "Size";
+                            color: root.sort-id == "size" ? Theme.text : Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            font-weight: 600;
+                            horizontal-alignment: end;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.sort-id = "size";
+                                root.sort-changed();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 64px;
+                        height: 22px;
+                        accessible-role: button;
+                        accessible-label: "Sort by item count";
+                        Text {
+                            x: 0px;
+                            width: parent.width;
+                            text: root.sort-id == "items" ? "Items ↓" : "Items";
+                            color: root.sort-id == "items" ? Theme.text : Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            font-weight: 600;
+                            horizontal-alignment: end;
+                            vertical-alignment: center;
+                        }
+                        TouchArea {
+                            clicked => {
+                                root.sort-id = "items";
+                                root.sort-changed();
+                            }
+                        }
+                    }
+                    Rectangle {
+                        width: 52px;
+                        height: 1px;
+                    }
+                }
+
+                for cat[i] in root.categories: CategoryRow {
+                    cat: cat;
+                    index: i;
+                    expanded: root.preview-category == i;
+                    preview: root.preview;
+                    toggle-index <=> root.toggle-category-index;
+                    preview-index <=> root.toggle-preview-index;
+                    toggle-category => { root.toggle-category(); }
+                    toggle-preview => { root.toggle-preview(); }
+                }
+
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: root.has-selection ? "Selected: " + root.selected-size + " (" + root.selected-files + " files)" : "Select categories to clean — preview files with … › before deleting.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        wrap: word-wrap;
+                    }
+                    if root.cleaning: Rectangle {
+                        width: 96px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: cancel-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: "Cancel cleaning";
+                        Text { text: "Cancel"; color: Theme.text; font-size: Theme.font-body; }
+                        cancel-btn := TouchArea { clicked => { root.cancel-clean(); } }
+                    }
+                    Rectangle {
+                        width: root.cleaning ? 130px : root.confirm-clean ? 168px : 140px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-clean ? Theme.critical.with-alpha(0.18) : root.has-selection ? Theme.healthy : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-clean ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.cleaning ? "Cleaning selected files" : root.confirm-clean ? "Confirm clean selected files" : "Clean selected files";
+                        Text {
+                            text: root.cleaning ? "Cleaning…" : root.confirm-clean ? "Confirm clean?" : "Clean selected";
+                            color: root.cleaning ? Theme.text-muted : root.confirm-clean ? Theme.critical : root.has-selection ? black : Theme.text-faint;
+                            font-size: Theme.font-body;
+                            font-weight: 700;
+                        }
+                        clean-btn := TouchArea {
+                            enabled: root.has-selection && !root.cleaning;
+                            clicked => {
+                                if (root.confirm-clean) {
+                                    root.confirm-clean = false;
+                                    root.run-clean();
+                                } else {
+                                    root.confirm-clean = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ----- Browser traces note -----
+            if root.subtab-id == "browser": Card {
+                heading: "BROWSER TRACES";
+                Text {
+                    text: "Cache is cleaned here. History, cookies, sessions and other traces are handled per browser in the Privacy tab — counts only, nothing is read without your choice.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 150px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: privacy-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: "Open Privacy tab";
+                        Text { text: "Open Privacy"; color: Theme.text; font-size: Theme.font-body; }
+                        privacy-btn := TouchArea { clicked => { root.open-privacy(); } }
+                    }
+                }
+            }
+
+            // ----- Broken registry keys (Registry tab) -----
+            if root.subtab-id == "registry": Card {
+                heading: "BROKEN REGISTRY KEYS";
+                Text {
+                    text: "Broken uninstall entries, missing startup targets, stale MUIcache entries and registry traces are scanned and removed — with a .reg backup first — in the Registry tab.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                HorizontalLayout {
+                    alignment: start;
+                    Rectangle {
+                        width: 150px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: registry-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: "Open Registry tab";
+                        Text { text: "Open Registry"; color: Theme.text; font-size: Theme.font-body; }
+                        registry-btn := TouchArea { clicked => { root.open-registry(); } }
+                    }
+                }
+            }
+
+            // ----- Broken shortcuts -----
+            if root.subtab-id == "shortcuts": Card {
+                heading: "BROKEN SHORTCUTS (" + root.shortcuts.length + ")";
+                if !root.shortcuts-supported: Text {
+                    text: "Broken-shortcut scanning is available on Windows and Linux in SparkPC.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.shortcuts-supported: HorizontalLayout {
+                    spacing: Theme.space-m;
+                    alignment: start;
+                    Rectangle {
+                        width: root.shortcuts-scanning ? 132px : 96px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: short-scan-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.shortcuts-scanning ? "Scanning shortcuts" : "Scan for broken shortcuts";
+                        Text {
+                            text: root.shortcuts-scanning ? "Scanning…" : "Scan";
+                            color: root.shortcuts-scanning ? Theme.text-muted : Theme.text;
+                            font-size: Theme.font-body;
+                        }
+                        short-scan-btn := TouchArea {
+                            enabled: !root.busy;
+                            clicked => { root.scan-shortcuts(); }
+                        }
+                    }
+                    Rectangle {
+                        width: root.cleaning ? 130px : root.confirm-shortcuts ? 172px : 150px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-shortcuts ? Theme.critical.with-alpha(0.18) : root.shortcuts-selected-count > 0 ? Theme.healthy : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-shortcuts ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-shortcuts ? "Confirm delete selected broken shortcuts" : "Delete selected broken shortcuts";
+                        Text {
+                            text: root.cleaning ? "Deleting…" : root.confirm-shortcuts ? "Confirm delete?" : "Delete selected";
+                            color: root.cleaning ? Theme.text-muted : root.confirm-shortcuts ? Theme.critical : root.shortcuts-selected-count > 0 ? black : Theme.text-faint;
+                            font-size: Theme.font-body;
+                            font-weight: 700;
+                        }
+                        short-clean-btn := TouchArea {
+                            enabled: !root.busy && root.shortcuts-selected-count > 0;
+                            clicked => {
+                                if (root.confirm-shortcuts) {
+                                    root.confirm-shortcuts = false;
+                                    root.clean-shortcuts();
+                                } else {
+                                    root.confirm-shortcuts = true;
+                                }
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.shortcuts-selected-count > 0 ? root.shortcuts-selected-count + " selected" : "";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                    }
+                }
+                if root.shortcuts.length > 0: HorizontalLayout {
+                    spacing: Theme.space-m;
+                    alignment: start;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.shortcuts-select-all-value = !root.shortcuts-select-all-value;
+                            root.select-all-shortcuts();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: root.shortcuts-select-all-value ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if root.shortcuts-select-all-value: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: "Select all";
+                        color: Theme.text;
+                        font-size: Theme.font-body;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                    }
+                }
+                if root.shortcuts-supported && root.shortcuts.length == 0 && root.shortcuts-scanning: Text {
+                    text: "Scanning shortcuts…";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                }
+                if root.shortcuts-supported && root.shortcuts.length == 0 && !root.shortcuts-scanning && !root.shortcuts-searched: Text {
+                    text: "Not scanned yet — click Scan to check Desktop, Start Menu and Startup shortcuts.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                if root.shortcuts-supported && root.shortcuts.length == 0 && !root.shortcuts-scanning && root.shortcuts-searched: Text {
+                    text: "No broken shortcuts found — every shortcut target exists.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+                for entry in root.shortcuts: HorizontalLayout {
+                    spacing: Theme.space-s;
+                    alignment: start;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.shortcut-toggle-id = entry.id;
+                            root.toggle-shortcut();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: entry.selected ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if entry.selected: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        horizontal-stretch: 1;
+                        spacing: 2px;
+                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.path; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                        Text { text: "Target missing: " + entry.target; color: Theme.warning; font-size: Theme.font-caption; wrap: word-wrap; }
+                    }
+                }
+            }
+
+            // ----- Result -----
+            if show-result: Card {
+                heading: "CLEANUP COMPLETE";
+                HorizontalLayout {
+                    spacing: Theme.space-m;
+                    Text {
+                        text: result.bytes-freed;
+                        color: Theme.healthy;
+                        font-size: 30px;
+                        font-weight: 700;
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: result.summary;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            wrap: word-wrap;
+                        }
+                        if result.error-count > 0: Text {
+                            text: result.error-count + " file(s) could not be deleted (in use or access denied).";
+                            color: Theme.warning;
+                            font-size: Theme.font-caption;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

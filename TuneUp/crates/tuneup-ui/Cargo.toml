@@ -1,0 +1,21 @@
+[package]
+name = "tuneup-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[dependencies]
+tuneup-scanner.workspace = true
+tuneup-storage.workspace = true
+tuneup-cleaner.workspace = true
+tuneup-performance.workspace = true
+slint.workspace = true
+tuneup-core.workspace = true
+tuneup-platform.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
+
+[lints]
+workspace = true
