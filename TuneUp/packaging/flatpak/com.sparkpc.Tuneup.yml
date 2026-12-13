@@ -17,7 +17,8 @@ modules:
       - type: dir
         path: ../..
     build-commands:
-      - cargo --offline build --release -p tuneup-app
-      - install -Dm755 target/release/sparkpc /app/bin/sparkpc
+      # sparkpc-prebuilt is the release binary built on the host runner and
+      # staged next to the sources, so the sandbox needs no Rust toolchain.
+      - install -Dm755 sparkpc-prebuilt /app/bin/sparkpc
       - install -Dm644 ui/icons/app-icon.png /app/share/icons/hicolor/512x512/apps/com.sparkpc.Tuneup.png
       - install -Dm644 packaging/flatpak/sparkpc.desktop /app/share/applications/com.sparkpc.Tuneup.desktop

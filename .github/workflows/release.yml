@@ -30,11 +30,7 @@ jobs:
       - name: Build release binary
         run: cargo build --release -p tuneup-app
       - name: Install WiX Toolset
-        shell: pwsh
-        run: |
-          dotnet tool install --global wix
-          wix extension add WixToolset.UI.wixext
-          echo "$env:USERPROFILE\.dotnet\tools" >> $env:GITHUB_PATH
+        run: choco install wix --no-progress -y
       - name: Package NSIS + MSI installers
         run: cargo packager --release -p tuneup-app --formats nsis,msi
       - name: Stage artifacts
@@ -116,7 +112,13 @@ jobs:
       - name: Package DEB, AppImage, Pacman
         env:
           APPIMAGE_EXTRACT_AND_RUN: "1"
-        run: cargo packager --release -p tuneup-app --formats deb,appimage,pacman
+        run: |
+          cargo packager --release -p tuneup-app --formats deb,pacman
+          # The first AppImage run populates the AppRun cache with mode 0744,
+          # which appimagetool rejects. Fix the cached mode and retry.
+          cargo packager --release -p tuneup-app --formats appimage || true
+          chmod +x "$HOME/.cache/.cargo-packager/AppImage/AppRun-x86_64"
+          cargo packager --release -p tuneup-app --formats appimage
       - name: Build RPM
         run: |
           VERSION="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
@@ -148,22 +150,24 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: TuneUp
+      - name: Build release binary
+        run: cargo build --release --manifest-path TuneUp/Cargo.toml -p tuneup-app
       - name: Install Flatpak tooling
         run: |
           sudo apt-get update
           sudo apt-get install -y flatpak flatpak-builder rsync
           flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
-      - name: Stage sources and vendor Cargo dependencies
+          # Fetch the remote summary and install the SDK explicitly: the remote
+          # alone has no refs cached, which made the old install-deps step fail.
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Sdk//24.08 org.freedesktop.Platform//24.08
+      - name: Stage sources and prebuilt binary
         run: |
           mkdir -p /tmp/flat-src dist
           rsync -a --exclude target --exclude .git TuneUp/ /tmp/flat-src/
-          cd /tmp/flat-src
-          cargo vendor vendor > /tmp/cargo-vendor-config.toml
-          mkdir -p .cargo
-          cp /tmp/cargo-vendor-config.toml .cargo/config.toml
+          cp TuneUp/target/release/sparkpc /tmp/flat-src/sparkpc-prebuilt
       - name: Build Flatpak bundle
         run: |
-          flatpak-builder --repo=/tmp/flat-repo --force-clean --install-deps-from=flathub /tmp/flat-build /tmp/flat-src/packaging/flatpak/com.sparkpc.Tuneup.yml
+          flatpak-builder --user --repo=/tmp/flat-repo --force-clean /tmp/flat-build /tmp/flat-src/packaging/flatpak/com.sparkpc.Tuneup.yml
           flatpak build-bundle /tmp/flat-repo dist/SparkPC-Tuneup.flatpak com.sparkpc.Tuneup
           ls -lh dist
       - name: Upload to release
