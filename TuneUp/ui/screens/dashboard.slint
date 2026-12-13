@@ -101,6 +101,13 @@ component ActionList inherits VerticalLayout {
     in property <int> startup-disabled;
     in property <int> registry-count;
     in property <bool> registry-searched;
+    // Overview settings: which quick-action cards are shown.
+    in property <bool> show-junk: true;
+    in property <bool> show-drivers: true;
+    in property <bool> show-privacy: true;
+    in property <bool> show-software: true;
+    in property <bool> show-startup: true;
+    in property <bool> show-registry: true;
 
     callback open-junk();
     callback open-drivers();
@@ -111,7 +118,7 @@ component ActionList inherits VerticalLayout {
 
     spacing: Theme.space-l;
 
-    ActionCard {
+    if root.show-junk: ActionCard {
         icon-id: "junk-cleaner";
         title: "Junk Cleaner";
         amount: root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Open Junk Cleaner to scan";
@@ -120,7 +127,7 @@ component ActionList inherits VerticalLayout {
         action-label: root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
         go => { root.open-junk(); }
     }
-    ActionCard {
+    if root.show-drivers: ActionCard {
         icon-id: "drivers";
         title: "Driver Updates";
         amount: root.drivers-searched ? (root.drivers-count > 0 ? root.drivers-count + " driver update(s) available" : "Drivers up to date via winget catalog") : "Check for available driver updates";
@@ -129,7 +136,7 @@ component ActionList inherits VerticalLayout {
         action-label: root.drivers-count > 0 ? "UPDATE NOW" : "OPEN";
         go => { root.open-drivers(); }
     }
-    ActionCard {
+    if root.show-privacy: ActionCard {
         icon-id: "privacy";
         title: "Privacy";
         amount: root.privacy-count > 0 ? root.privacy-count + " trace item(s) found" : "No traces found";
@@ -138,7 +145,7 @@ component ActionList inherits VerticalLayout {
         action-label: root.privacy-count > 0 ? "REVIEW NOW" : "OPEN";
         go => { root.open-privacy(); }
     }
-    ActionCard {
+    if root.show-software: ActionCard {
         icon-id: "software";
         title: "Software Updates";
         amount: root.software-searched ? (root.software-count > 0 ? root.software-count + " program update(s) available via winget" : "Programs up to date") : "Check for program updates";
@@ -147,7 +154,7 @@ component ActionList inherits VerticalLayout {
         action-label: root.software-count > 0 ? "UPDATE NOW" : "OPEN";
         go => { root.open-software(); }
     }
-    ActionCard {
+    if root.show-startup: ActionCard {
         icon-id: "startup-manager";
         title: "Startup Manager";
         amount: root.startup-count > 0 ? root.startup-disabled + " of " + root.startup-count + " startup entries disabled" : "No startup entries";
@@ -156,7 +163,7 @@ component ActionList inherits VerticalLayout {
         action-label: root.startup-disabled > 0 ? "REVIEW NOW" : "OPEN";
         go => { root.open-startup(); }
     }
-    ActionCard {
+    if root.show-registry: ActionCard {
         icon-id: "registry";
         title: "Registry";
         amount: root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken reference(s) found" : "Registry links look intact") : "Open Registry to scan";
@@ -267,6 +274,13 @@ export component DashboardScreen inherits Rectangle {
     in property <int> stats-scans;
     in property <int> registry-count;
     in property <bool> registry-searched;
+    // Overview settings: which quick-action cards the dashboard shows.
+    in property <bool> show-junk: true;
+    in property <bool> show-drivers: true;
+    in property <bool> show-privacy: true;
+    in property <bool> show-software: true;
+    in property <bool> show-startup: true;
+    in property <bool> show-registry: true;
 
     callback open-scan();
     callback refresh();
@@ -384,6 +398,12 @@ export component DashboardScreen inherits Rectangle {
                     startup-disabled: root.startup-disabled;
                     registry-count: root.registry-count;
                     registry-searched: root.registry-searched;
+                    show-junk: root.show-junk;
+                    show-drivers: root.show-drivers;
+                    show-privacy: root.show-privacy;
+                    show-software: root.show-software;
+                    show-startup: root.show-startup;
+                    show-registry: root.show-registry;
                     open-junk => { root.open-junk(); }
                     open-drivers => { root.open-drivers(); }
                     open-privacy => { root.open-privacy(); }
@@ -415,6 +435,12 @@ export component DashboardScreen inherits Rectangle {
                     startup-disabled: root.startup-disabled;
                     registry-count: root.registry-count;
                     registry-searched: root.registry-searched;
+                    show-junk: root.show-junk;
+                    show-drivers: root.show-drivers;
+                    show-privacy: root.show-privacy;
+                    show-software: root.show-software;
+                    show-startup: root.show-startup;
+                    show-registry: root.show-registry;
                     open-junk => { root.open-junk(); }
                     open-drivers => { root.open-drivers(); }
                     open-privacy => { root.open-privacy(); }
