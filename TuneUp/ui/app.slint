@@ -21,6 +21,47 @@ import { ModuleScreen } from "screens/module.slint";
 
 export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption }
 
+// Sub-tab strip shown at the top of a sidebar hub (e.g. Clean junk).
+component HubTabs inherits Rectangle {
+    in property <[string]> labels;
+    in property <int> current: 0;
+    callback picked(index: int);
+
+    height: 38px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 4px;
+        alignment: start;
+        for label[i] in root.labels: Rectangle {
+            height: 36px;
+            border-radius: Theme.radius-control;
+            background: i == root.current ? Theme.accent-soft : tab-area.has-hover ? Theme.surface-raised : transparent;
+            accessible-role: tab;
+            accessible-label: label;
+            accessible-checked: i == root.current;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                alignment: center;
+                Text {
+                    text: label;
+                    color: i == root.current ? Theme.text : Theme.text-muted;
+                    font-size: Theme.font-body;
+                    font-weight: i == root.current ? 700 : 400;
+                    vertical-alignment: center;
+                }
+            }
+            if i == root.current: Rectangle {
+                y: parent.height - 2px;
+                height: 2px;
+                background: Theme.healthy;
+            }
+            tab-area := TouchArea { clicked => { root.picked(i); } }
+        }
+    }
+}
+
 export component MainWindow inherits Window {
     title: "SparkPC - Tuneup";
     icon: @image-url("icons/app-icon.png");
@@ -333,6 +374,18 @@ export component MainWindow inherits Window {
     in-out property <bool> sidebar-manual: false;
     callback sidebar-preference-changed();
     in-out property <int> current-page: 0;
+    // Hub navigation: each sidebar entry groups related tools, and the
+    // hub's sub-tabs select which tool is shown.
+    in property <[NavItem]> modules;
+    in-out property <int> dashboard-sub: 0;
+    in-out property <int> junk-sub: 0;
+    in-out property <int> programs-sub: 0;
+    in-out property <int> optimize-sub: 0;
+    in-out property <int> data-sub: 0;
+    in-out property <int> system-sub: 0;
+    property <[string]> hub-labels: root.current-page == 0 ? ["Overview", "Scan Center"] : root.current-page == 1 ? ["Junk Cleaner", "Registry", "Privacy"] : root.current-page == 2 ? ["Software", "Startup"] : root.current-page == 3 ? ["Disk Analyzer", "Performance"] : root.current-page == 4 ? ["Duplicates", "Maintenance"] : root.current-page == 6 ? ["Network", "Crashes", "Battery"] : [];
+    property <int> hub-sub-current: root.current-page == 0 ? root.dashboard-sub : root.current-page == 1 ? root.junk-sub : root.current-page == 2 ? root.programs-sub : root.current-page == 3 ? root.optimize-sub : root.current-page == 4 ? root.data-sub : root.current-page == 6 ? root.system-sub : 0;
+    property <bool> hub-tabs-visible: root.current-page < root.nav-items.length && root.current-page != 5;
 
     // Mobile platforms always use bottom navigation; desktops switch by window width.
     property <bool> bottom-nav: is-mobile-platform || self.width < Theme.breakpoint-tablet;
@@ -366,7 +419,28 @@ export component MainWindow inherits Window {
 
             Rectangle {
                 horizontal-stretch: 1;
-                if root.current-page == 0: DashboardScreen {
+                VerticalLayout {
+                if root.hub-tabs-visible: VerticalLayout {
+                    height: 52px;
+                    padding-left: Theme.space-l;
+                    padding-right: Theme.space-l;
+                    padding-top: 14px;
+                    HubTabs {
+                        labels: root.hub-labels;
+                        current: root.hub-sub-current;
+                        picked(index) => {
+                            if root.current-page == 0 { root.dashboard-sub = index; }
+                            if root.current-page == 1 { root.junk-sub = index; }
+                            if root.current-page == 2 { root.programs-sub = index; }
+                            if root.current-page == 3 { root.optimize-sub = index; }
+                            if root.current-page == 4 { root.data-sub = index; }
+                            if root.current-page == 6 { root.system-sub = index; }
+                        }
+                    }
+                }
+                Rectangle {
+                vertical-stretch: 1;
+                if root.current-page == 0 && root.dashboard-sub == 0: DashboardScreen {
                     data: root.dashboard;
                     refreshing: root.refreshing;
                     refresh => { root.refresh(); }
@@ -392,16 +466,16 @@ export component MainWindow inherits Window {
                     show-software: root.dashboard-show-software;
                     show-startup: root.dashboard-show-startup;
                     show-registry: root.dashboard-show-registry;
-                    open-scan => { root.current-page = 1; }
-                    open-junk => { root.current-page = 2; }
-                    open-drivers => { root.current-page = 7; }
-                    open-privacy => { root.current-page = 8; }
-                    open-software => { root.current-page = 6; }
-                    open-startup => { root.current-page = 3; }
-                    open-maintenance => { root.current-page = 9; }
-                    open-registry => { root.current-page = 14; }
+                    open-scan => { root.current-page = 0; root.dashboard-sub = 1; }
+                    open-junk => { root.current-page = 1; root.junk-sub = 0; }
+                    open-drivers => { root.current-page = 5; }
+                    open-privacy => { root.current-page = 1; root.junk-sub = 2; }
+                    open-software => { root.current-page = 2; root.programs-sub = 0; }
+                    open-startup => { root.current-page = 2; root.programs-sub = 1; }
+                    open-maintenance => { root.current-page = 4; root.data-sub = 1; }
+                    open-registry => { root.current-page = 1; root.junk-sub = 1; }
                 }
-                if root.current-page == 1: ScanCenterScreen {
+                if root.current-page == 0 && root.dashboard-sub == 1: ScanCenterScreen {
                     data: root.scan;
                     scanning: root.scanning;
                     progress: root.scan-progress;
@@ -409,7 +483,7 @@ export component MainWindow inherits Window {
                     begin => { root.start-scan(); }
                     cancel => { root.cancel-scan(); }
                 }
-                if root.current-page == 2: JunkCleanerScreen {
+                if root.current-page == 1 && root.junk-sub == 0: JunkCleanerScreen {
                     categories: root.cleaner-categories;
                     total-bytes: root.cleaner-total-bytes;
                     total-size: root.cleaner-total-size;
@@ -453,11 +527,11 @@ export component MainWindow inherits Window {
                     clean-shortcuts => { root.clean-shortcuts(); }
                     toggle-shortcut => { root.toggle-shortcut(); }
                     select-all-shortcuts => { root.select-all-shortcuts(); }
-                    open-dashboard => { root.current-page = 0; }
-                    open-registry => { root.current-page = 14; }
-                    open-privacy => { root.current-page = 8; }
+                    open-dashboard => { root.current-page = 0; root.dashboard-sub = 0; }
+                    open-registry => { root.current-page = 1; root.junk-sub = 1; }
+                    open-privacy => { root.current-page = 1; root.junk-sub = 2; }
                 }
-                if root.current-page == 3: StartupManagerScreen {
+                if root.current-page == 2 && root.programs-sub == 1: StartupManagerScreen {
                     entries: root.startup-entries;
                     toggling: root.startup-toggling;
                     refreshing: root.startup-refreshing;
@@ -468,7 +542,7 @@ export component MainWindow inherits Window {
                     toggle-entry => { root.toggle-startup-entry(); }
                     refresh => { root.refresh-startup(); }
                 }
-                if root.current-page == 4: PerformanceScreen {
+                if root.current-page == 3 && root.optimize-sub == 1: PerformanceScreen {
                     snapshot: root.perf-snapshot;
                     processes: root.perf-processes;
                     history: root.perf-history;
@@ -479,7 +553,7 @@ export component MainWindow inherits Window {
                     refresh => { root.refresh-perf(); }
                     toggle-sleep => { root.toggle-sleep-process(); }
                 }
-                if root.current-page == 5: DiskAnalyzerScreen {
+                if root.current-page == 3 && root.optimize-sub == 0: DiskAnalyzerScreen {
                     analysis: root.disk-analysis;
                     analyzing: root.disk-analyzing;
                     cleaning: root.disk-cleaning;
@@ -489,7 +563,7 @@ export component MainWindow inherits Window {
                     clean => { root.clean-disk(); }
                     refresh => { root.refresh(); }
                 }
-                if root.current-page == 6: SoftwareScreen {
+                if root.current-page == 2 && root.programs-sub == 0: SoftwareScreen {
                     entries: root.software-entries;
                     preview: root.software-preview;
                     updates: root.software-updates;
@@ -515,11 +589,11 @@ export component MainWindow inherits Window {
                     uninstall-program => { root.uninstall-software(); }
                     sort-changed => { root.sort-software(); }
                     toggle-auto-update => { root.toggle-software-auto-update(); }
-                    open-performance => { root.current-page = 4; }
-                    open-maintenance => { root.current-page = 9; }
-                    open-dashboard => { root.current-page = 0; }
+                    open-performance => { root.current-page = 3; root.optimize-sub = 1; }
+                    open-maintenance => { root.current-page = 4; root.data-sub = 1; }
+                    open-dashboard => { root.current-page = 0; root.dashboard-sub = 0; }
                 }
-                if root.current-page == 7 && root.drivers-supported: DriversScreen {
+                if root.current-page == 5 && root.drivers-supported: DriversScreen {
                     entries: root.drivers-devices;
                     updates: root.drivers-updates;
                     refreshing: root.drivers-refreshing;
@@ -549,10 +623,10 @@ export component MainWindow inherits Window {
                     install-selected => { root.install-selected-drivers(); }
                     install-all => { root.install-all-drivers(); }
                 }
-                if root.current-page == 7 && !root.drivers-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 5 && !root.drivers-supported: ModuleScreen {
+                    item: root.modules[7];
                 }
-                if root.current-page == 8 && root.privacy-supported: PrivacyScreen {
+                if root.current-page == 1 && root.junk-sub == 2 && root.privacy-supported: PrivacyScreen {
                     entries: root.privacy-entries;
                     scanning: root.privacy-scanning;
                     cleaning: root.privacy-cleaning;
@@ -568,10 +642,10 @@ export component MainWindow inherits Window {
                     toggle-trace => { root.toggle-privacy-trace(); }
                     select-all-changed => { root.select-all-privacy(); }
                 }
-                if root.current-page == 8 && !root.privacy-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 1 && root.junk-sub == 2 && !root.privacy-supported: ModuleScreen {
+                    item: root.modules[8];
                 }
-                if root.current-page == 9 && root.maintenance-supported: MaintenanceScreen {
+                if root.current-page == 4 && root.data-sub == 1 && root.maintenance-supported: MaintenanceScreen {
                     entries: root.maintenance-entries;
                     schedule-enabled: root.maintenance-schedule-enabled;
                     schedule-day: root.maintenance-schedule-day;
@@ -590,10 +664,10 @@ export component MainWindow inherits Window {
                     set-schedule => { root.set-maintenance-schedule(); }
                     remove-schedule => { root.remove-maintenance-schedule(); }
                 }
-                if root.current-page == 9 && !root.maintenance-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 4 && root.data-sub == 1 && !root.maintenance-supported: ModuleScreen {
+                    item: root.modules[9];
                 }
-                if root.current-page == 10 && root.duplicates-supported: DuplicatesScreen {
+                if root.current-page == 4 && root.data-sub == 0 && root.duplicates-supported: DuplicatesScreen {
                     entries: root.duplicates-entries;
                     scanning: root.duplicates-scanning;
                     cleaning: root.duplicates-cleaning;
@@ -614,10 +688,10 @@ export component MainWindow inherits Window {
                     toggle-duplicate => { root.toggle-duplicate(); }
                     select-all-changed => { root.select-all-duplicates(); }
                 }
-                if root.current-page == 10 && !root.duplicates-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 4 && root.data-sub == 0 && !root.duplicates-supported: ModuleScreen {
+                    item: root.modules[10];
                 }
-                if root.current-page == 11 && root.network-supported: NetworkScreen {
+                if root.current-page == 6 && root.system-sub == 0 && root.network-supported: NetworkScreen {
                     adapters: root.network-adapters;
                     checks: root.network-checks;
                     running: root.network-running;
@@ -627,30 +701,30 @@ export component MainWindow inherits Window {
                     run-checks => { root.run-network-checks(); }
                     flush-dns => { root.flush-network-dns(); }
                 }
-                if root.current-page == 11 && !root.network-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 6 && root.system-sub == 0 && !root.network-supported: ModuleScreen {
+                    item: root.modules[11];
                 }
-                if root.current-page == 12 && root.crashes-supported: CrashesScreen {
+                if root.current-page == 6 && root.system-sub == 1 && root.crashes-supported: CrashesScreen {
                     entries: root.crashes-entries;
                     loading: root.crashes-loading;
                     status: root.crashes-status;
                     storage-note: root.crashes-storage-note;
                     refresh => { root.refresh-crashes(); }
                 }
-                if root.current-page == 12 && !root.crashes-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 6 && root.system-sub == 1 && !root.crashes-supported: ModuleScreen {
+                    item: root.modules[12];
                 }
-                if root.current-page == 13 && root.battery-supported: BatteryScreen {
+                if root.current-page == 6 && root.system-sub == 2 && root.battery-supported: BatteryScreen {
                     entries: root.battery-entries;
                     loading: root.battery-loading;
                     status: root.battery-status;
                     storage-note: root.battery-storage-note;
                     refresh => { root.refresh-battery(); }
                 }
-                if root.current-page == 13 && !root.battery-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 6 && root.system-sub == 2 && !root.battery-supported: ModuleScreen {
+                    item: root.modules[13];
                 }
-                if root.current-page == 14 && root.registry-supported: RegistryScreen {
+                if root.current-page == 1 && root.junk-sub == 1 && root.registry-supported: RegistryScreen {
                     entries: root.registry-entries;
                     scanning: root.registry-scanning;
                     cleaning: root.registry-cleaning;
@@ -667,11 +741,8 @@ export component MainWindow inherits Window {
                     toggle-issue => { root.toggle-registry-issue(); }
                     select-all-changed => { root.select-all-registry(); }
                 }
-                if root.current-page == 14 && !root.registry-supported: ModuleScreen {
-                    item: root.nav-items[root.current-page];
-                }
-                if root.current-page > 14 && root.current-page < root.nav-items.length: ModuleScreen {
-                    item: root.nav-items[root.current-page];
+                if root.current-page == 1 && root.junk-sub == 1 && !root.registry-supported: ModuleScreen {
+                    item: root.modules[14];
                 }
                 // Settings is the pinned entry after the module list.
                 if root.current-page == root.nav-items.length: SettingsScreen {
@@ -716,7 +787,9 @@ export component MainWindow inherits Window {
                     allowlist-add => { root.settings-allowlist-add(); }
                     allowlist-remove => { root.settings-allowlist-remove(); }
                     auto-clean-apply => { root.settings-auto-clean-apply(); }
-                    open-maintenance => { root.current-page = 9; }
+                    open-maintenance => { root.current-page = 4; root.data-sub = 1; }
+                }
+                }
                 }
             }
         }

@@ -52,7 +52,33 @@ fn availability_code(a: Availability) -> i32 {
     }
 }
 
-fn nav_items(platform: Platform) -> Vec<NavItem> {
+/// Sidebar entries: a small set of hubs, AVG TuneUp style. Each hub groups
+/// related tools that are selected with sub-tabs inside the page.
+fn nav_items() -> Vec<NavItem> {
+    let hubs = [
+        ("dashboard", "Dashboard", "Device overview and scan results"),
+        ("junk-cleaner", "Clean junk", "Junk files, registry and privacy traces"),
+        ("software", "Manage programs", "Programs, updates and startup entries"),
+        ("disk-analyzer", "Optimize disks", "Disk usage and performance monitoring"),
+        ("duplicates", "Manage data", "Duplicate files and the maintenance log"),
+        ("drivers", "Driver updates", "Signed driver updates for your hardware"),
+        ("network", "System", "Network checks, crash history and battery"),
+    ];
+    hubs.iter()
+        .map(|(id, title, summary)| NavItem {
+            id: (*id).into(),
+            title: (*title).into(),
+            initial: title.chars().next().map(String::from).unwrap_or_default().into(),
+            summary: (*summary).into(),
+            note: "".into(),
+            availability: 0,
+        })
+        .collect()
+}
+
+/// Every module in its canonical order; used for "not available on this
+/// platform" placeholder pages.
+fn modules(platform: Platform) -> Vec<NavItem> {
     Module::ALL
         .iter()
         .map(|m| NavItem {
@@ -209,7 +235,8 @@ pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     let window = MainWindow::new()?;
     let platform = Platform::current();
 
-    window.set_nav_items(ModelRc::new(VecModel::from(nav_items(platform))));
+    window.set_nav_items(ModelRc::new(VecModel::from(nav_items())));
+    window.set_modules(ModelRc::new(VecModel::from(modules(platform))));
     window.set_is_mobile_platform(platform.is_mobile());
     window.set_drivers_supported(matches!(platform, Platform::Windows | Platform::Linux));
     window.set_drivers_online_supported(matches!(platform, Platform::Windows));
