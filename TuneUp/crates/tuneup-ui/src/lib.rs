@@ -272,6 +272,24 @@ pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     ));
     window.set_app_version(env!("CARGO_PKG_VERSION").into());
 
+    // Custom title bar (the window has no OS decorations).
+    {
+        let weak = window.as_weak();
+        window.on_minimize_window(move || {
+            if let Some(w) = weak.upgrade() {
+                w.window().set_minimized(true);
+            }
+        });
+    }
+    {
+        let weak = window.as_weak();
+        window.on_close_window(move || {
+            if let Some(w) = weak.upgrade() {
+                let _ = w.hide();
+            }
+        });
+    }
+
     let weak = window.as_weak();
     window.on_refresh(move || {
         if let Some(w) = weak.upgrade() {

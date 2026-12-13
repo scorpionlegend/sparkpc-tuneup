@@ -52,31 +52,6 @@ export component Sidebar inherits Rectangle {
         padding: 14px;
         spacing: 4px;
 
-        HorizontalLayout {
-            height: 56px;
-            spacing: 10px;
-            alignment: root.expanded ? start : center;
-            Rectangle {
-                width: 32px;
-                height: 32px;
-                y: 12px;
-                border-radius: 9px;
-                background: transparent;
-                Image {
-                    source: @image-url("../icons/app-icon.png");
-                    width: 32px;
-                    height: 32px;
-                }
-            }
-            if root.expanded: Text {
-                text: "SparkPC - Tuneup";
-                color: Theme.text;
-                font-size: 20px;
-                font-weight: 700;
-                vertical-alignment: center;
-            }
-        }
-
         Flickable {
             vertical-stretch: 1;
             content-height: list.preferred-height;
