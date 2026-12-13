@@ -36,7 +36,7 @@ jobs:
           Expand-Archive wix314.zip -DestinationPath "$env:RUNNER_TEMP\wix314"
           echo "$env:RUNNER_TEMP\wix314" >> $env:GITHUB_PATH
       - name: Package NSIS + MSI installers
-        run: cargo packager --release -p tuneup-app --formats nsis,msi
+        run: cargo packager --release -p tuneup-app --formats nsis,wix
       - name: Stage artifacts
         shell: pwsh
         run: |
