@@ -64,8 +64,12 @@ component HubTabs inherits Rectangle {
 export component MainWindow inherits Window {
     title: "SparkPC - Tuneup";
     icon: @image-url("icons/app-icon.png");
-    min-width: 360px;
-    min-height: 520px;
+    // Fixed window size, like AVG TuneUp: the app is designed for this
+    // canvas and the window cannot be resized.
+    min-width: 1180px;
+    max-width: 1180px;
+    min-height: 760px;
+    max-height: 760px;
     preferred-width: 1180px;
     preferred-height: 760px;
     background: Theme.bg;
@@ -393,6 +397,7 @@ export component MainWindow inherits Window {
         width: root.width;
         height: root.height;
         HorizontalLayout {
+            vertical-stretch: 1;
             if !root.bottom-nav: Sidebar {
                 items: root.nav-items;
                 version: root.app-version;
