@@ -4,10 +4,69 @@
 //! never aborts the whole operation. Failures are recorded and reported so the
 //! user sees exactly what was freed and what could not be touched.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use crate::model::{CleanItem, CleanResult, DeleteError};
+
+/// Overwrite one file's contents, flush them to disk, then delete it.
+fn shred_one(path: &Path, zeroes: bool) -> std::io::Result<()> {
+    use std::io::Write;
+
+    let mut file = std::fs::OpenOptions::new().write(true).open(path)?;
+    let len = file.metadata()?.len();
+    let mut buf = vec![0u8; 64 * 1024];
+    // Small xorshift PRNG so a random overwrite needs no extra dependency.
+    let mut state: u64 = 0x9e37_79b9_7f4a_7c15
+        ^ len
+        ^ path
+            .to_string_lossy()
+            .bytes()
+            .fold(0u64, |acc, b| acc.wrapping_mul(31).wrapping_add(u64::from(b)));
+    let mut remaining = len;
+    while remaining > 0 {
+        let chunk = remaining.min(buf.len() as u64) as usize;
+        if !zeroes {
+            for byte in &mut buf[..chunk] {
+                state ^= state << 13;
+                state ^= state >> 7;
+                state ^= state << 17;
+                *byte = state as u8;
+            }
+        }
+        file.write_all(&buf[..chunk])?;
+        remaining -= chunk as u64;
+    }
+    file.sync_all()?;
+    drop(file);
+    std::fs::remove_file(path)
+}
+
+/// Overwrite each file's contents, then delete it (Data Shredder).
+///
+/// `zeroes` picks a zero fill instead of a pseudo-random one. Failures are
+/// recorded per file, exactly like [`delete_paths`].
+pub fn shred_paths(paths: &[PathBuf], zeroes: bool) -> CleanResult {
+    let mut result = CleanResult::default();
+    for path in paths {
+        if !path.exists() {
+            result.deleted_files += 1;
+            continue;
+        }
+        let size = std::fs::metadata(path).map_or(0, |m| m.len());
+        match shred_one(path, zeroes) {
+            Ok(()) => {
+                result.deleted_files += 1;
+                result.deleted_bytes += size;
+            }
+            Err(e) => result.errors.push(DeleteError {
+                path: path.clone(),
+                message: e.to_string(),
+            }),
+        }
+    }
+    result
+}
 
 /// Delete the given files, one attempt each.
 ///

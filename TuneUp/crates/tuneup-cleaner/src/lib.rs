@@ -13,7 +13,7 @@ pub mod scan;
 pub use model::{
     CleanCategoryId, CleanItem, CleanCategoryResult, CleanPlan, CleanResult, DeleteError,
 };
-pub use delete::{delete_items, delete_paths, summarize};
+pub use delete::{delete_items, delete_paths, shred_paths, summarize};
 pub use privacy::{
     clean_traces, scan_traces, PrivacyAction, PrivacyCleanError, PrivacyCleanResult,
     PrivacyKind, PrivacyTrace,

@@ -1,0 +1,592 @@
+import { Theme } from "../styles/theme.slint";
+import { Card, Badge } from "../components/card.slint";
+import { SettingCheck, SettingOption } from "../models.slint";
+
+// One checkbox row: square check on the left, title, optional detail.
+component CheckRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> checked;
+    callback toggled();
+
+    height: root.detail == "" ? 40px : 54px;
+    background: transparent;
+    accessible-role: checkbox;
+    accessible-label: root.title;
+    accessible-checked: root.checked;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Rectangle {
+            width: 20px;
+            height: 20px;
+            y: root.detail == "" ? 10px : 6px;
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: root.checked ? Theme.accent : Theme.border;
+            background: root.checked ? Theme.accent : Theme.surface;
+            Text {
+                text: "✓";
+                color: white;
+                font-size: 13px;
+                font-weight: 700;
+                width: parent.width;
+                height: parent.height;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            alignment: center;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-body; vertical-alignment: center; }
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.text-faint;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+    }
+    TouchArea { clicked => { root.toggled(); } }
+}
+
+// A row of pill buttons for a choice group.
+component PillGroup inherits Rectangle {
+    in property <[SettingOption]> options;
+    callback chosen(key: string);
+
+    height: 38px;
+    background: transparent;
+
+    Flickable {
+        content-width: row.preferred-width;
+        row := HorizontalLayout {
+            spacing: 6px;
+            alignment: start;
+            for opt in root.options: Rectangle {
+                height: 32px;
+                border-radius: Theme.radius-control;
+                background: opt.active ? Theme.accent : Theme.surface;
+                border-width: 1px;
+                border-color: opt.active ? Theme.accent : Theme.border;
+                accessible-role: checkbox;
+                accessible-label: opt.label;
+                accessible-checked: opt.active;
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    alignment: center;
+                    Text {
+                        text: opt.label;
+                        color: opt.active ? white : Theme.text;
+                        font-size: Theme.font-caption;
+                        font-weight: opt.active ? 700 : 400;
+                        vertical-alignment: center;
+                    }
+                }
+                TouchArea { clicked => { root.chosen(opt.key); } }
+            }
+        }
+    }
+}
+
+// One radio row (circle + title + detail).
+component RadioRow inherits Rectangle {
+    in property <string> title;
+    in property <string> detail;
+    in property <bool> active;
+    callback chosen();
+
+    height: root.detail == "" ? 34px : 52px;
+    background: transparent;
+    accessible-role: checkbox;
+    accessible-label: root.title;
+    accessible-checked: root.active;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        Rectangle {
+            width: 18px;
+            height: 18px;
+            y: root.detail == "" ? 8px : 5px;
+            border-radius: 9px;
+            border-width: 1px;
+            border-color: root.active ? Theme.accent : Theme.border;
+            background: Theme.surface;
+            if root.active: Rectangle {
+                x: 5px;
+                y: 5px;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.accent;
+            }
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            alignment: center;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-body; vertical-alignment: center; }
+            if root.detail != "": Text {
+                text: root.detail;
+                color: Theme.text-faint;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
+    }
+    TouchArea { clicked => { root.chosen(); } }
+}
+
+// Sub-tab pill in the settings header.
+component TabPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    callback picked();
+
+    height: 34px;
+    border-radius: 17px;
+    background: root.active ? Theme.accent : Theme.surface;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-checked: root.active;
+    HorizontalLayout {
+        padding-left: 14px;
+        padding-right: 14px;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: root.active ? white : Theme.text-muted;
+            font-size: Theme.font-caption;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea { clicked => { root.picked(); } }
+}
+
+export component SettingsScreen inherits Rectangle {
+    // --- General ---
+    in property <[SettingCheck]> general-rows;
+    in property <[SettingOption]> language-options;
+    in property <int> undo-count: 0;
+    // --- Auto-Clean ---
+    in property <[SettingCheck]> auto-clean-rows;
+    in property <[SettingCheck]> auto-clean-browsers;
+    in property <[SettingOption]> frequency-options;
+    in property <[SettingOption]> day-options;
+    in property <bool> auto-clean-enabled: false;
+    in property <bool> schedule-enabled: false;
+    // --- Manage programs ---
+    in property <[SettingOption]> uninstall-after-options;
+    in property <[SettingOption]> unused-after-options;
+    in property <[SettingOption]> update-mode-options;
+    // --- Browser Cleaner ---
+    in property <[SettingOption]> cookie-delay-options;
+    in property <[SettingOption]> history-delay-options;
+    in property <[string]> allowlist;
+    // --- Data Shredder ---
+    in property <[SettingCheck]> shredder-rows;
+    in property <[SettingOption]> shred-algorithm-options;
+    // --- Shared ---
+    in property <bool> busy;
+    in property <string> status;
+    in property <string> app-version;
+    in-out property <string> toggle-key: "";
+    in-out property <string> option-key: "";
+    in-out property <string> allowlist-input: "";
+    in-out property <string> allowlist-site: "";
+    in-out property <string> tab: "general";
+
+    callback toggle-check();
+    callback choose-option();
+    callback allowlist-add();
+    callback allowlist-remove();
+    callback auto-clean-apply();
+    callback open-maintenance();
+
+    Flickable {
+        content-height: content.preferred-height;
+        content := VerticalLayout {
+            padding: Theme.space-l;
+            spacing: Theme.space-m;
+            alignment: start;
+
+            VerticalLayout {
+                spacing: 4px;
+                Text { text: "Settings"; color: Theme.text; font-size: Theme.font-title; font-weight: 700; }
+                Text {
+                    text: "Preferences for SparkPC - Tuneup. Every change is saved to the local database immediately.";
+                    color: Theme.text-muted;
+                    font-size: Theme.font-body;
+                    wrap: word-wrap;
+                }
+            }
+
+            // ----- Sub-tabs -----
+            Flickable {
+                height: 38px;
+                content-width: tabs.preferred-width;
+                tabs := HorizontalLayout {
+                    spacing: 6px;
+                    alignment: start;
+                    TabPill { label: "General"; active: root.tab == "general"; picked => { root.tab = "general"; } }
+                    TabPill { label: "Auto-Clean"; active: root.tab == "auto-clean"; picked => { root.tab = "auto-clean"; } }
+                    TabPill { label: "Manage programs"; active: root.tab == "programs"; picked => { root.tab = "programs"; } }
+                    TabPill { label: "Browser Cleaner"; active: root.tab == "browser"; picked => { root.tab = "browser"; } }
+                    TabPill { label: "Data Shredder"; active: root.tab == "shredder"; picked => { root.tab = "shredder"; } }
+                    TabPill { label: "Privacy"; active: root.tab == "privacy"; picked => { root.tab = "privacy"; } }
+                    TabPill { label: "Updates"; active: root.tab == "updates"; picked => { root.tab = "updates"; } }
+                }
+            }
+
+            if root.status != "": Card {
+                heading: "STATUS";
+                Text { text: root.status; color: Theme.healthy; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+            }
+
+            // ===== General =====
+            if root.tab == "general": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "GENERAL";
+                    HorizontalLayout {
+                        spacing: Theme.space-m;
+                        Text { text: "Language"; color: Theme.text; font-size: Theme.font-body; width: 140px; vertical-alignment: center; }
+                        PillGroup {
+                            horizontal-stretch: 1;
+                            options: root.language-options;
+                            chosen(key) => { root.option-key = key; root.choose-option(); }
+                        }
+                    }
+                    for row in root.general-rows: CheckRow {
+                        title: row.title;
+                        detail: row.detail;
+                        checked: row.checked;
+                        toggled => { root.toggle-key = row.key; root.toggle-check(); }
+                    }
+                }
+                Card {
+                    heading: "UNDO CENTER";
+                    Text {
+                        text: root.undo-count + " action(s) are recorded in the local action log. Cleaning and scan operations can be reviewed there.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    Rectangle {
+                        width: 200px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: undo-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        accessible-role: button;
+                        accessible-label: "Open the Maintenance action log";
+                        Text { text: "Open action log"; color: Theme.text; font-size: Theme.font-body; }
+                        undo-btn := TouchArea { clicked => { root.open-maintenance(); } }
+                    }
+                }
+                Card {
+                    heading: "SUPPORT";
+                    Text {
+                        text: "Looking for help? The Maintenance tab explains every action SparkPC has taken, and each module's page describes what it cleans.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // ===== Auto-Clean =====
+            if root.tab == "auto-clean": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "AUTOMATIC CLEANING";
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Text {
+                            text: "Set up an Automatic Cleaning schedule and SparkPC will tidy your PC regularly.";
+                            color: Theme.text-muted;
+                            font-size: Theme.font-body;
+                            wrap: word-wrap;
+                            horizontal-stretch: 1;
+                        }
+                        if root.schedule-enabled: Badge { text: "Scheduled"; kind: 1; }
+                        if !root.schedule-enabled: Badge { text: "Not scheduled"; kind: 0; }
+                    }
+                    for row in root.auto-clean-rows: CheckRow {
+                        title: row.title;
+                        detail: row.detail;
+                        checked: row.checked;
+                        toggled => { root.toggle-key = row.key; root.toggle-check(); }
+                    }
+                }
+                Card {
+                    heading: "SCHEDULE";
+                    Text { text: "Frequency"; color: Theme.text; font-size: Theme.font-body; }
+                    PillGroup { options: root.frequency-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                    Text { text: "Day of the week"; color: Theme.text; font-size: Theme.font-body; }
+                    PillGroup { options: root.day-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                    Text {
+                        text: "Time: 03:00 local time, set by the operating system scheduler. Make sure the computer is powered on at that time.";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Rectangle {
+                            width: 210px;
+                            height: 40px;
+                            border-radius: Theme.radius-control;
+                            background: apply-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            accessible-role: button;
+                            accessible-label: root.auto-clean-enabled ? "Schedule automatic cleaning" : "Remove the automatic cleaning schedule";
+                            Text {
+                                text: root.busy ? "Working…" : root.auto-clean-enabled ? "Apply schedule" : "Remove schedule";
+                                color: root.busy ? Theme.text-muted : Theme.text;
+                                font-size: Theme.font-body;
+                            }
+                            apply-btn := TouchArea { enabled: !root.busy; clicked => { root.auto-clean-apply(); } }
+                        }
+                    }
+                }
+                Card {
+                    heading: "COOKIES & HISTORY BROWSERS";
+                    Text {
+                        text: "When Cookies or Browsing history are cleaned automatically, only the browsers checked here are touched.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    for row in root.auto-clean-browsers: CheckRow {
+                        title: row.title;
+                        detail: row.detail;
+                        checked: row.checked;
+                        toggled => { root.toggle-key = row.key; root.toggle-check(); }
+                    }
+                }
+            }
+
+            // ===== Manage programs =====
+            if root.tab == "programs": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "UNINSTALL SIMULATOR";
+                    Text {
+                        text: "Choose when programs on the Uninstall Simulator list are removed completely from your PC. The simulator always previews first.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    PillGroup { options: root.uninstall-after-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                }
+                Card {
+                    heading: "APP UNINSTALLER";
+                    Text {
+                        text: "Choose the duration after which programs are categorized as unused in the Software list (based on their install date).";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    PillGroup { options: root.unused-after-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                }
+                Card {
+                    heading: "SOFTWARE UPDATER";
+                    Text {
+                        text: "Choose how program updates are handled. Automatic updates also run during scheduled maintenance.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    for opt in root.update-mode-options: RadioRow {
+                        title: opt.label;
+                        detail: opt.key == "AUTO" ? "Download and install program updates in the background." : opt.key == "NOTIFY" ? "Check for updates automatically but install them only when I confirm." : "I'll check for, download, and install all program updates myself.";
+                        active: opt.active;
+                        chosen => { root.option-key = opt.key; root.choose-option(); }
+                    }
+                }
+            }
+
+            // ===== Browser Cleaner =====
+            if root.tab == "browser": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "CLEANING DELAY";
+                    Text {
+                        text: "Choose how long cookies and browsing history are kept before they are cleaned. SparkPC only removes items older than this.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    Text { text: "Cookies"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    PillGroup { options: root.cookie-delay-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                    Text { text: "Browsing history"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    PillGroup { options: root.history-delay-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                }
+                Card {
+                    heading: "COOKIE ALLOWLIST";
+                    Text {
+                        text: "Sites on this list stay logged in when cookies are cleaned by scheduled maintenance.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Rectangle {
+                            horizontal-stretch: 1;
+                            height: 38px;
+                            border-radius: Theme.radius-control;
+                            background: Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            if root.allowlist-input == "": Text {
+                                x: 10px;
+                                y: 0px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                text: "Enter a website (e.g. example.com)";
+                                color: Theme.text-faint;
+                                font-size: Theme.font-body;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            TextInput {
+                                accessible-label: "Website to add to the cookie allowlist";
+                                x: 10px;
+                                y: 0px;
+                                width: parent.width - 20px;
+                                height: parent.height;
+                                text <=> root.allowlist-input;
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                                vertical-alignment: center;
+                                single-line: true;
+                            }
+                        }
+                        Rectangle {
+                            width: 80px;
+                            height: 38px;
+                            border-radius: Theme.radius-control;
+                            background: root.allowlist-input == "" ? Theme.surface : add-btn.has-hover ? Theme.accent-hover : Theme.accent;
+                            accessible-role: button;
+                            accessible-label: "Add website to the cookie allowlist";
+                            Text { text: "ADD"; color: root.allowlist-input == "" ? Theme.text-faint : white; font-size: Theme.font-caption; font-weight: 700; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+                            add-btn := TouchArea {
+                                enabled: root.allowlist-input != "";
+                                clicked => { root.allowlist-add(); }
+                            }
+                        }
+                    }
+                    if root.allowlist.length == 0: Text {
+                        text: "No sites allowlisted yet.";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                    }
+                    for site in root.allowlist: HorizontalLayout {
+                        spacing: Theme.space-s;
+                        Text { text: site; color: Theme.text; font-size: Theme.font-body; horizontal-stretch: 1; vertical-alignment: center; }
+                        Rectangle {
+                            width: 90px;
+                            height: 32px;
+                            border-radius: Theme.radius-control;
+                            background: remove-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            accessible-role: button;
+                            accessible-label: "Remove " + site + " from the allowlist";
+                            Text { text: "Remove"; color: Theme.text-muted; font-size: Theme.font-caption; }
+                            remove-btn := TouchArea {
+                                clicked => {
+                                    root.allowlist-site = site;
+                                    root.allowlist-remove();
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // ===== Data Shredder =====
+            if root.tab == "shredder": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "DATA SHREDDER";
+                    Text {
+                        text: "Permanently delete files so they cannot be recovered: SparkPC overwrites the file contents before removing them. Applies to files SparkPC deletes for you (for example duplicate cleanup).";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    for row in root.shredder-rows: CheckRow {
+                        title: row.title;
+                        detail: row.detail;
+                        checked: row.checked;
+                        toggled => { root.toggle-key = row.key; root.toggle-check(); }
+                    }
+                }
+                Card {
+                    heading: "SHREDDING ALGORITHM";
+                    Text {
+                        text: "Single-pass overwrite before deletion.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    PillGroup { options: root.shred-algorithm-options; chosen(key) => { root.option-key = key; root.choose-option(); } }
+                    Text {
+                        text: "Random: fills the file with random bytes. Zeroes: fills it with zeros (faster).";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // ===== Privacy =====
+            if root.tab == "privacy": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "PRIVACY";
+                    Text {
+                        text: "SparkPC - Tuneup does not collect, send, or share usage data. All scans, settings and history stay in the local database on this PC, and SparkPC only contacts the network when you explicitly run an online check (driver or program updates).";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                    Text {
+                        text: "Cleaning is always explicit: nothing is deleted without your confirmation, and registry changes are backed up first.";
+                        color: Theme.text-faint;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+
+            // ===== Updates =====
+            if root.tab == "updates": VerticalLayout {
+                spacing: Theme.space-m;
+                Card {
+                    heading: "UPDATES";
+                    Text { text: "Current version: " + root.app-version; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                    Text {
+                        text: "SparkPC - Tuneup does not update itself silently. New versions are published on the project's GitHub Releases page; program updates on this PC are managed in Manage programs and on the Software page.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
+                    }
+                }
+            }
+        }
+    }
+}

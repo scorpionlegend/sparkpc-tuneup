@@ -392,3 +392,20 @@ export struct DashboardData {
     battery-percent: float,
     battery-rows: [Metric],
 }
+
+// ----- Settings -----
+
+// One checkbox/toggle row in Settings. `key` identifies the persisted setting.
+export struct SettingCheck {
+    key: string,
+    title: string,
+    detail: string,
+    checked: bool,
+}
+
+// One pill option in a Settings choice group. `key` is the persisted value.
+export struct SettingOption {
+    key: string,
+    label: string,
+    active: bool,
+}

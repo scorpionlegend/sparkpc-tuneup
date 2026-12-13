@@ -23,6 +23,7 @@ export component NavIcon inherits Rectangle {
     if root.icon-id == "battery-power": Image { source: @image-url("../icons/battery-power.svg"); width: 20px; height: 20px; colorize: root.tint; }
     if root.icon-id == "registry": Image { source: @image-url("../icons/registry.svg"); width: 20px; height: 20px; colorize: root.tint; }
     if root.icon-id == "shortcuts": Image { source: @image-url("../icons/shortcuts.svg"); width: 20px; height: 20px; colorize: root.tint; }
+    if root.icon-id == "settings": Image { source: @image-url("../icons/settings.svg"); width: 20px; height: 20px; colorize: root.tint; }
 }
 
 // Persistent sidebar. `compact` shows only icons (tablet widths).
@@ -116,6 +117,44 @@ export component Sidebar inherits Rectangle {
             }
         }
 
+        // Settings is pinned to the bottom of the sidebar, apart from the
+        // scrollable module list (page index = items.length).
+        Rectangle {
+            height: 42px;
+            border-radius: Theme.radius-control;
+            background: root.current >= root.items.length ? Theme.accent-soft : settings-btn.has-hover ? Theme.surface-raised : transparent;
+            animate background { duration: Theme.anim; }
+            accessible-role: tab;
+            accessible-label: "Settings";
+            accessible-checked: root.current >= root.items.length;
+
+            if root.current >= root.items.length: Rectangle {
+                x: 0;
+                width: 3px;
+                height: 20px;
+                border-radius: 2px;
+                background: Theme.accent;
+            }
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 12px;
+                alignment: root.compact ? center : start;
+                NavIcon {
+                    icon-id: "settings";
+                    tint: root.current >= root.items.length ? Theme.accent : Theme.text-faint;
+                }
+                if !root.compact: Text {
+                    text: "Settings";
+                    color: root.current >= root.items.length ? Theme.text : Theme.text-muted;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+            settings-btn := TouchArea { clicked => { root.current = root.items.length; } }
+        }
+
         HorizontalLayout {
             spacing: Theme.space-s;
             alignment: root.compact ? center : start;
@@ -197,6 +236,35 @@ export component BottomNav inherits Rectangle {
                     }
                 }
                 TouchArea { clicked => { root.current = i; } }
+            }
+            // Settings pinned after the modules (page index = items.length).
+            Rectangle {
+                min-width: 84px;
+                height: 52px;
+                border-radius: Theme.radius-control;
+                background: root.current >= root.items.length ? Theme.accent-soft : transparent;
+                animate background { duration: Theme.anim; }
+                accessible-role: tab;
+                accessible-label: "Settings";
+                accessible-checked: root.current >= root.items.length;
+                VerticalLayout {
+                    padding-top: 5px;
+                    spacing: 2px;
+                    alignment: center;
+                    NavIcon {
+                        icon-id: "settings";
+                        tint: root.current >= root.items.length ? Theme.accent : Theme.text-faint;
+                    }
+                    Text {
+                        text: "Settings";
+                        color: root.current >= root.items.length ? Theme.text : Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        font-weight: root.current >= root.items.length ? 700 : 400;
+                        horizontal-alignment: center;
+                        overflow: elide;
+                    }
+                }
+                TouchArea { clicked => { root.current = root.items.length; } }
             }
         }
     }

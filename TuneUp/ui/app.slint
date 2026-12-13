@@ -1,5 +1,5 @@
 import { Theme } from "styles/theme.slint";
-import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow } from "models.slint";
+import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption } from "models.slint";
 import { Sidebar, BottomNav } from "components/navigation.slint";
 import { DashboardScreen } from "screens/dashboard.slint";
 import { ScanCenterScreen } from "screens/scan_center.slint";
@@ -16,9 +16,10 @@ import { NetworkScreen } from "screens/network.slint";
 import { CrashesScreen } from "screens/crashes.slint";
 import { BatteryScreen } from "screens/battery.slint";
 import { RegistryScreen } from "screens/registry.slint";
+import { SettingsScreen } from "screens/settings.slint";
 import { ModuleScreen } from "screens/module.slint";
 
-export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow }
+export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption }
 
 export component MainWindow inherits Window {
     title: "SparkPC - Tuneup";
@@ -278,6 +279,35 @@ export component MainWindow inherits Window {
     callback clean-registry();
     callback toggle-registry-issue();
     callback select-all-registry();
+    // --- Settings (pinned at the bottom of the sidebar) ---
+    in property <[SettingCheck]> settings-general-rows: [];
+    in property <[SettingOption]> settings-language-options: [];
+    in property <int> settings-undo-count: 0;
+    in property <[SettingCheck]> settings-auto-clean-rows: [];
+    in property <[SettingCheck]> settings-auto-clean-browsers: [];
+    in property <[SettingOption]> settings-frequency-options: [];
+    in property <[SettingOption]> settings-day-options: [];
+    in property <bool> settings-auto-clean-enabled: false;
+    in property <bool> settings-schedule-enabled: false;
+    in property <[SettingOption]> settings-uninstall-after-options: [];
+    in property <[SettingOption]> settings-unused-after-options: [];
+    in property <[SettingOption]> settings-update-mode-options: [];
+    in property <[SettingOption]> settings-cookie-delay-options: [];
+    in property <[SettingOption]> settings-history-delay-options: [];
+    in property <[string]> settings-allowlist: [];
+    in property <[SettingCheck]> settings-shredder-rows: [];
+    in property <[SettingOption]> settings-shred-algorithm-options: [];
+    in property <bool> settings-busy: false;
+    in property <string> settings-status: "";
+    in-out property <string> settings-toggle-key: "";
+    in-out property <string> settings-option-key: "";
+    in-out property <string> settings-allowlist-input: "";
+    in-out property <string> settings-allowlist-site: "";
+    callback settings-toggle-check();
+    callback settings-choose-option();
+    callback settings-allowlist-add();
+    callback settings-allowlist-remove();
+    callback settings-auto-clean-apply();
     // Sidebar collapse preference (manual override wins over auto width rules).
     in-out property <bool> sidebar-collapsed: false;
     in-out property <bool> sidebar-manual: false;
@@ -616,6 +646,39 @@ export component MainWindow inherits Window {
                 }
                 if root.current-page > 14 && root.current-page < root.nav-items.length: ModuleScreen {
                     item: root.nav-items[root.current-page];
+                }
+                // Settings is the pinned entry after the module list.
+                if root.current-page == root.nav-items.length: SettingsScreen {
+                    general-rows: root.settings-general-rows;
+                    language-options: root.settings-language-options;
+                    undo-count: root.settings-undo-count;
+                    auto-clean-rows: root.settings-auto-clean-rows;
+                    auto-clean-browsers: root.settings-auto-clean-browsers;
+                    frequency-options: root.settings-frequency-options;
+                    day-options: root.settings-day-options;
+                    auto-clean-enabled: root.settings-auto-clean-enabled;
+                    schedule-enabled: root.settings-schedule-enabled;
+                    uninstall-after-options: root.settings-uninstall-after-options;
+                    unused-after-options: root.settings-unused-after-options;
+                    update-mode-options: root.settings-update-mode-options;
+                    cookie-delay-options: root.settings-cookie-delay-options;
+                    history-delay-options: root.settings-history-delay-options;
+                    allowlist: root.settings-allowlist;
+                    shredder-rows: root.settings-shredder-rows;
+                    shred-algorithm-options: root.settings-shred-algorithm-options;
+                    busy: root.settings-busy;
+                    status: root.settings-status;
+                    app-version: root.app-version;
+                    toggle-key <=> root.settings-toggle-key;
+                    option-key <=> root.settings-option-key;
+                    allowlist-input <=> root.settings-allowlist-input;
+                    allowlist-site <=> root.settings-allowlist-site;
+                    toggle-check => { root.settings-toggle-check(); }
+                    choose-option => { root.settings-choose-option(); }
+                    allowlist-add => { root.settings-allowlist-add(); }
+                    allowlist-remove => { root.settings-allowlist-remove(); }
+                    auto-clean-apply => { root.settings-auto-clean-apply(); }
+                    open-maintenance => { root.current-page = 9; }
                 }
             }
         }

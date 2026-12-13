@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use tuneup_cleaner::{delete_paths, summarize};
+use tuneup_cleaner::{delete_paths, shred_paths, summarize};
 use tuneup_core::{DuplicateGroup, DuplicateScan};
 use tuneup_platform::format_bytes;
 use tuneup_scanner::find_duplicates;
@@ -269,11 +269,26 @@ pub fn init_duplicates(window: &MainWindow) {
             w.set_duplicates_cleaning(true);
             let started = Instant::now();
 
+            // Data Shredder preference: overwrite before deleting when enabled.
+            let (shred, zeroes) = match tuneup_platform::data_dir()
+                .and_then(|dir| tuneup_storage::Storage::open(&dir.join("tuneup.sqlite3")).ok())
+            {
+                Some(s) => (
+                    s.setting("shredder_enabled").ok().flatten().as_deref() == Some("1"),
+                    s.setting("shredder_algorithm").ok().flatten().as_deref() == Some("ZERO"),
+                ),
+                None => (false, false),
+            };
+
             let weak = weak.clone();
             let groups = groups.clone();
             let selected = selected.clone();
             std::thread::spawn(move || {
-                let result = delete_paths(&targets);
+                let result = if shred {
+                    shred_paths(&targets, zeroes)
+                } else {
+                    delete_paths(&targets)
+                };
                 let note = summarize(&result);
                 crate::append_action_log(
                     "duplicate-clean",

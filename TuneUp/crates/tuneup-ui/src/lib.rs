@@ -16,6 +16,7 @@ mod maintenance_ui;
 mod network_ui;
 mod privacy_ui;
 mod registry_ui;
+mod settings_ui;
 
 pub use maintenance_ui::run_scheduled_maintenance;
 
@@ -265,6 +266,7 @@ pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     let _ = crashes_ui::init_crashes(&window);
     let _ = battery_ui::init_battery(&window);
     let _ = registry_ui::init_registry(&window);
+    let _ = settings_ui::init_settings(&window);
     // Populate the Startup Manager list up front so its toggles are visible
     // as soon as the user opens that page.
     window.invoke_refresh_startup();

@@ -1,0 +1,459 @@
+//! Settings tab wiring. Every preference is stored in the shared SQLite
+//! database (settings table) and restored on launch. The Auto-Clean tab is
+//! backed by the same OS scheduler as the Maintenance tab, and the Software
+//! Updater mode mirrors the existing `software_auto_update` setting.
+
+use slint::{ComponentHandle, ModelRc, SharedString, VecModel};
+use tuneup_platform::schedule;
+use tuneup_storage::Storage;
+
+use crate::{MainWindow, SettingCheck, SettingOption};
+
+const SETTING_ALLOWLIST: &str = "browser_cookie_allowlist";
+const SETTING_UPDATE_MODE: &str = "software_update_mode";
+const SETTING_SOFTWARE_AUTO_UPDATE: &str = "software_auto_update";
+
+struct CheckSpec {
+    key: &'static str,
+    title: &'static str,
+    detail: &'static str,
+    default: &'static str,
+}
+
+struct OptionSpec {
+    group: &'static str,
+    value: &'static str,
+    label: &'static str,
+    default: &'static str,
+}
+
+const GENERAL_CHECKS: &[CheckSpec] = &[
+    CheckSpec {
+        key: "ui_notifications",
+        title: "Desktop notifications",
+        detail: "Allow SparkPC to show desktop notifications (for example when scheduled maintenance finishes).",
+        default: "1",
+    },
+    CheckSpec {
+        key: "ui_developer",
+        title: "Developer settings",
+        detail: "Show technical details such as database notes and raw identifiers.",
+        default: "0",
+    },
+];
+
+const AUTO_CLEAN_CHECKS: &[CheckSpec] = &[
+    CheckSpec {
+        key: "auto_clean_enabled",
+        title: "Automatic Cleaning",
+        detail: "Clean selected items on the schedule below.",
+        default: "0",
+    },
+    CheckSpec {
+        key: "auto_clean_junk",
+        title: "Clean junk",
+        detail: "Temporary files, app caches and thumbnail caches.",
+        default: "1",
+    },
+    CheckSpec {
+        key: "auto_clean_browser_cache",
+        title: "Browser cache",
+        detail: "Cached browser files (never passwords or bookmarks).",
+        default: "1",
+    },
+    CheckSpec {
+        key: "auto_clean_cookies",
+        title: "Cookies",
+        detail: "May sign you out of websites. Sites on the Browser Cleaner allowlist are kept.",
+        default: "0",
+    },
+    CheckSpec {
+        key: "auto_clean_history",
+        title: "Browsing and download history",
+        detail: "Browser history rows (bookmarks and downloaded files are never touched).",
+        default: "0",
+    },
+];
+
+const BROWSER_CHECKS: &[CheckSpec] = &[
+    CheckSpec {
+        key: "auto_clean_browser_chrome",
+        title: "Google Chrome",
+        detail: "",
+        default: "1",
+    },
+    CheckSpec {
+        key: "auto_clean_browser_firefox",
+        title: "Mozilla Firefox",
+        detail: "",
+        default: "1",
+    },
+    CheckSpec {
+        key: "auto_clean_browser_edge",
+        title: "Microsoft Edge",
+        detail: "",
+        default: "1",
+    },
+    CheckSpec {
+        key: "auto_clean_browser_opera",
+        title: "Opera",
+        detail: "",
+        default: "1",
+    },
+];
+
+const SHREDDER_CHECKS: &[CheckSpec] = &[CheckSpec {
+    key: "shredder_enabled",
+    title: "Shred files before deleting them",
+    detail: "Overwrite file contents so deleted files cannot be recovered.",
+    default: "0",
+}];
+
+const LANGUAGE_OPTIONS: &[OptionSpec] = &[OptionSpec {
+    group: "ui_language",
+    value: "EN",
+    label: "English",
+    default: "EN",
+}];
+
+const FREQUENCY_OPTIONS: &[OptionSpec] = &[
+    OptionSpec {
+        group: "auto_clean_frequency",
+        value: "DAILY",
+        label: "Daily",
+        default: "WEEKLY",
+    },
+    OptionSpec {
+        group: "auto_clean_frequency",
+        value: "WEEKLY",
+        label: "Weekly",
+        default: "WEEKLY",
+    },
+];
+
+const DAY_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { group: "auto_clean_day", value: "MON", label: "Mon", default: "SUN" },
+    OptionSpec { group: "auto_clean_day", value: "TUE", label: "Tue", default: "SUN" },
+    OptionSpec { group: "auto_clean_day", value: "WED", label: "Wed", default: "SUN" },
+    OptionSpec { group: "auto_clean_day", value: "THU", label: "Thu", default: "SUN" },
+    OptionSpec { group: "auto_clean_day", value: "FRI", label: "Fri", default: "SUN" },
+    OptionSpec { group: "auto_clean_day", value: "SAT", label: "Sat", default: "SUN" },
+    OptionSpec { group: "auto_clean_day", value: "SUN", label: "Sun", default: "SUN" },
+];
+
+const UNINSTALL_AFTER_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { group: "uninstall_simulator_after", value: "NEVER", label: "Never", default: "NEVER" },
+    OptionSpec { group: "uninstall_simulator_after", value: "1D", label: "After 1 day", default: "NEVER" },
+    OptionSpec { group: "uninstall_simulator_after", value: "1W", label: "After 1 week", default: "NEVER" },
+    OptionSpec { group: "uninstall_simulator_after", value: "1M", label: "After 1 month", default: "NEVER" },
+];
+
+const UNUSED_AFTER_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { group: "app_uninstaller_unused", value: "1M", label: "After 1 month", default: "1M" },
+    OptionSpec { group: "app_uninstaller_unused", value: "3M", label: "After 3 months", default: "1M" },
+    OptionSpec { group: "app_uninstaller_unused", value: "6M", label: "After 6 months", default: "1M" },
+];
+
+const UPDATE_MODE_OPTIONS: &[OptionSpec] = &[
+    OptionSpec {
+        group: "software_update_mode",
+        value: "AUTO",
+        label: "Update automatically in the background",
+        default: "MANUAL",
+    },
+    OptionSpec {
+        group: "software_update_mode",
+        value: "NOTIFY",
+        label: "Pre-download updates",
+        default: "MANUAL",
+    },
+    OptionSpec {
+        group: "software_update_mode",
+        value: "MANUAL",
+        label: "I'll update manually",
+        default: "MANUAL",
+    },
+];
+
+const COOKIE_DELAY_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { group: "browser_cookies_delay", value: "ALWAYS", label: "Always clean", default: "ALWAYS" },
+    OptionSpec { group: "browser_cookies_delay", value: "1D", label: "After 1 day", default: "ALWAYS" },
+    OptionSpec { group: "browser_cookies_delay", value: "1W", label: "After 1 week", default: "ALWAYS" },
+    OptionSpec { group: "browser_cookies_delay", value: "1M", label: "After 1 month", default: "ALWAYS" },
+];
+
+const HISTORY_DELAY_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { group: "browser_history_delay", value: "ALWAYS", label: "Always clean", default: "ALWAYS" },
+    OptionSpec { group: "browser_history_delay", value: "1D", label: "After 1 day", default: "ALWAYS" },
+    OptionSpec { group: "browser_history_delay", value: "1W", label: "After 1 week", default: "ALWAYS" },
+    OptionSpec { group: "browser_history_delay", value: "1M", label: "After 1 month", default: "ALWAYS" },
+];
+
+const SHRED_ALGORITHM_OPTIONS: &[OptionSpec] = &[
+    OptionSpec { group: "shredder_algorithm", value: "RANDOM", label: "Random", default: "RANDOM" },
+    OptionSpec { group: "shredder_algorithm", value: "ZERO", label: "Zeroes", default: "RANDOM" },
+];
+
+/// Every checkbox spec, for default lookup when a key is toggled.
+fn check_spec(key: &str) -> Option<&'static CheckSpec> {
+    GENERAL_CHECKS
+        .iter()
+        .chain(AUTO_CLEAN_CHECKS)
+        .chain(BROWSER_CHECKS)
+        .chain(SHREDDER_CHECKS)
+        .find(|s| s.key == key)
+}
+
+fn open_storage() -> Option<Storage> {
+    let dir = tuneup_platform::data_dir()?;
+    Storage::open(&dir.join("tuneup.sqlite3")).ok()
+}
+
+fn read(storage: &Storage, key: &str, default: &str) -> String {
+    storage
+        .setting(key)
+        .ok()
+        .flatten()
+        .unwrap_or_else(|| default.to_string())
+}
+
+fn check_model(storage: &Storage, specs: &[CheckSpec]) -> ModelRc<SettingCheck> {
+    let rows: Vec<SettingCheck> = specs
+        .iter()
+        .map(|s| SettingCheck {
+            key: s.key.into(),
+            title: s.title.into(),
+            detail: s.detail.into(),
+            checked: read(storage, s.key, s.default) == "1",
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+fn option_model(storage: &Storage, specs: &[OptionSpec]) -> ModelRc<SettingOption> {
+    let rows: Vec<SettingOption> = specs
+        .iter()
+        .map(|o| {
+            let current = read(storage, o.group, o.default);
+            SettingOption {
+                key: format!("{}|{}", o.group, o.value).into(),
+                label: o.label.into(),
+                active: current == o.value,
+            }
+        })
+        .collect();
+    ModelRc::new(VecModel::from(rows))
+}
+
+fn allowlist(storage: &Storage) -> Vec<SharedString> {
+    read(storage, SETTING_ALLOWLIST, "")
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(SharedString::from)
+        .collect()
+}
+
+fn apply_state(w: &MainWindow, storage: Option<&Storage>) {
+    let Some(s) = storage else { return };
+    w.set_settings_general_rows(check_model(s, GENERAL_CHECKS));
+    w.set_settings_language_options(option_model(s, LANGUAGE_OPTIONS));
+    w.set_settings_undo_count(s.recent_actions(10_000).map_or(0, |v| v.len() as i32));
+    w.set_settings_auto_clean_rows(check_model(s, AUTO_CLEAN_CHECKS));
+    w.set_settings_auto_clean_browsers(check_model(s, BROWSER_CHECKS));
+    w.set_settings_frequency_options(option_model(s, FREQUENCY_OPTIONS));
+    w.set_settings_day_options(option_model(s, DAY_OPTIONS));
+    w.set_settings_uninstall_after_options(option_model(s, UNINSTALL_AFTER_OPTIONS));
+    w.set_settings_unused_after_options(option_model(s, UNUSED_AFTER_OPTIONS));
+    w.set_settings_update_mode_options(option_model(s, UPDATE_MODE_OPTIONS));
+    w.set_settings_cookie_delay_options(option_model(s, COOKIE_DELAY_OPTIONS));
+    w.set_settings_history_delay_options(option_model(s, HISTORY_DELAY_OPTIONS));
+    w.set_settings_shredder_rows(check_model(s, SHREDDER_CHECKS));
+    w.set_settings_shred_algorithm_options(option_model(s, SHRED_ALGORITHM_OPTIONS));
+    w.set_settings_allowlist(ModelRc::new(VecModel::from(allowlist(s))));
+    w.set_settings_auto_clean_enabled(read(s, "auto_clean_enabled", "0") == "1");
+    w.set_settings_schedule_enabled(schedule::scheduled_enabled());
+}
+
+/// Wires the Settings screen. Call once from `create_main_window`.
+pub fn init_settings(window: &MainWindow) {
+    {
+        let storage = open_storage();
+        apply_state(window, storage.as_ref());
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_toggle_check(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let key = w.get_settings_toggle_key().to_string();
+            if key.is_empty() {
+                return;
+            }
+            if let Some(s) = open_storage() {
+                let default = check_spec(&key).map_or("0", |spec| spec.default);
+                let current = read(&s, &key, default);
+                let next = if current == "1" { "0" } else { "1" };
+                let _ = s.set_setting(&key, next);
+                apply_state(&w, Some(&s));
+            }
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_choose_option(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let key = w.get_settings_option_key().to_string();
+            let Some((group, value)) = key.split_once('|') else { return };
+            if let Some(s) = open_storage() {
+                let _ = s.set_setting(group, value);
+                // Keep the Software page's auto-update toggle in sync.
+                if group == SETTING_UPDATE_MODE {
+                    let _ = s.set_setting(
+                        SETTING_SOFTWARE_AUTO_UPDATE,
+                        if value == "AUTO" { "1" } else { "0" },
+                    );
+                }
+                apply_state(&w, Some(&s));
+            }
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_allowlist_add(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let site = w.get_settings_allowlist_input().trim().to_string();
+            if site.is_empty() {
+                return;
+            }
+            if let Some(s) = open_storage() {
+                let mut sites = allowlist(&s);
+                if !sites.iter().any(|existing| existing.as_str() == site) {
+                    sites.push(SharedString::from(site));
+                }
+                let joined = sites
+                    .iter()
+                    .map(SharedString::as_str)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let _ = s.set_setting(SETTING_ALLOWLIST, &joined);
+                w.set_settings_allowlist_input("".into());
+                apply_state(&w, Some(&s));
+            }
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_allowlist_remove(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let site = w.get_settings_allowlist_site().to_string();
+            if site.is_empty() {
+                return;
+            }
+            if let Some(s) = open_storage() {
+                let joined = allowlist(&s)
+                    .iter()
+                    .map(SharedString::as_str)
+                    .filter(|existing| *existing != site)
+                    .collect::<Vec<_>>()
+                    .join(",");
+                let _ = s.set_setting(SETTING_ALLOWLIST, &joined);
+                apply_state(&w, Some(&s));
+            }
+        });
+    }
+
+    {
+        let weak = window.as_weak();
+        window.on_settings_auto_clean_apply(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if w.get_settings_busy() {
+                return;
+            }
+            w.set_settings_status("".into());
+            w.set_settings_busy(true);
+
+            let weak = weak.clone();
+            std::thread::spawn(move || {
+                let (enabled, frequency, day) = match open_storage() {
+                    Some(s) => (
+                        read(&s, "auto_clean_enabled", "0") == "1",
+                        read(&s, "auto_clean_frequency", "WEEKLY"),
+                        read(&s, "auto_clean_day", "SUN"),
+                    ),
+                    None => (false, "WEEKLY".to_string(), "SUN".to_string()),
+                };
+                let daily = frequency == "DAILY";
+                let result = if enabled {
+                    if daily {
+                        schedule::set_daily_schedule()
+                    } else {
+                        schedule::set_weekly_schedule(&day)
+                    }
+                } else {
+                    schedule::remove_schedule()
+                };
+                let _ = weak.upgrade_in_event_loop(move |w| {
+                    w.set_settings_busy(false);
+                    match result {
+                        Ok(()) => {
+                            if let Some(s) = open_storage() {
+                                let _ = s.set_setting("auto_clean_frequency", &frequency);
+                                let _ = s.set_setting("auto_clean_day", &day);
+                            }
+                            w.set_settings_schedule_enabled(schedule::scheduled_enabled());
+                            let status = if enabled && daily {
+                                format!(
+                                    "Done — automatic cleaning scheduled daily at {} local time.",
+                                    schedule::SCHEDULE_TIME
+                                )
+                            } else if enabled {
+                                format!(
+                                    "Done — automatic cleaning scheduled for {} at {} local time.",
+                                    day,
+                                    schedule::SCHEDULE_TIME
+                                )
+                            } else {
+                                "Done — automatic cleaning schedule removed.".to_string()
+                            };
+                            w.set_settings_status(status.into());
+                        }
+                        Err(e) => w.set_settings_status(format!("Could not update the schedule: {e}").into()),
+                    }
+                });
+            });
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use slint::Model;
+
+    #[test]
+    fn every_check_key_has_a_default() {
+        for spec in GENERAL_CHECKS
+            .iter()
+            .chain(AUTO_CLEAN_CHECKS)
+            .chain(BROWSER_CHECKS)
+            .chain(SHREDDER_CHECKS)
+        {
+            assert!(check_spec(spec.key).is_some(), "missing spec for {}", spec.key);
+            assert!(spec.default == "0" || spec.default == "1");
+        }
+    }
+
+    #[test]
+    fn option_models_mark_exactly_one_active() {
+        let s = Storage::open_in_memory().unwrap();
+        let model = option_model(&s, DAY_OPTIONS);
+        assert_eq!(model.row_count(), 7);
+        assert_eq!(model.iter().filter(|o| o.active).count(), 1);
+        // Default day is Sunday.
+        assert_eq!(model.iter().find(|o| o.active).unwrap().label, "Sun");
+    }
+}

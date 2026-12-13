@@ -312,12 +312,29 @@ pub fn run_scheduled_maintenance() {
     let started = Instant::now();
     let cancel = Arc::new(AtomicBool::new(false));
 
-    let safe_categories = [
-        tuneup_cleaner::CleanCategoryId::TempFiles,
-        tuneup_cleaner::CleanCategoryId::AppCaches,
-        tuneup_cleaner::CleanCategoryId::ThumbnailCaches,
-        tuneup_cleaner::CleanCategoryId::BrowserCaches,
-    ];
+    // Auto-Clean preferences from Settings. Defaults keep the original
+    // behaviour (junk + browser cache on, cookies/history off).
+    let prefs = open_storage();
+    let pref = |key: &str, default: &str| {
+        prefs
+            .as_ref()
+            .and_then(|s| s.setting(key).ok().flatten())
+            .unwrap_or_else(|| default.to_string())
+    };
+    let clean_junk = pref("auto_clean_junk", "1") != "0";
+    let clean_browser_cache = pref("auto_clean_browser_cache", "1") != "0";
+    let clean_cookies = pref("auto_clean_cookies", "0") == "1";
+    let clean_history = pref("auto_clean_history", "0") == "1";
+
+    let mut safe_categories: Vec<tuneup_cleaner::CleanCategoryId> = Vec::new();
+    if clean_junk {
+        safe_categories.push(tuneup_cleaner::CleanCategoryId::TempFiles);
+        safe_categories.push(tuneup_cleaner::CleanCategoryId::AppCaches);
+        safe_categories.push(tuneup_cleaner::CleanCategoryId::ThumbnailCaches);
+    }
+    if clean_browser_cache {
+        safe_categories.push(tuneup_cleaner::CleanCategoryId::BrowserCaches);
+    }
     let plan = tuneup_cleaner::scan_all(&cancel);
     let items: Vec<tuneup_cleaner::CleanItem> = plan
         .results
@@ -356,6 +373,41 @@ pub fn run_scheduled_maintenance() {
             Ok(msg) => detail.push_str(&format!(" Program updates: {msg}")),
             Err(e) => {
                 detail.push_str(&format!(" Program updates failed: {e}"));
+                success = false;
+            }
+        }
+    }
+
+    // Optional cookies / history cleaning, limited to the selected browsers.
+    if clean_cookies || clean_history {
+        let browsers: Vec<&str> = [
+            ("auto_clean_browser_chrome", "Chrome"),
+            ("auto_clean_browser_firefox", "Firefox"),
+            ("auto_clean_browser_edge", "Edge"),
+            ("auto_clean_browser_opera", "Opera"),
+        ]
+        .iter()
+        .filter(|(key, _)| pref(key, "1") != "0")
+        .map(|(_, name)| *name)
+        .collect();
+        let traces: Vec<tuneup_cleaner::PrivacyTrace> = tuneup_cleaner::scan_traces()
+            .into_iter()
+            .filter(|t| {
+                let wanted = (clean_cookies && t.kind == tuneup_cleaner::PrivacyKind::Cookies)
+                    || (clean_history && t.kind == tuneup_cleaner::PrivacyKind::History);
+                wanted && (browsers.is_empty() || browsers.iter().any(|b| t.browser.contains(*b)))
+            })
+            .collect();
+        if !traces.is_empty() {
+            let res = tuneup_cleaner::clean_traces(&traces);
+            detail.push_str(&format!(
+                " Privacy: {} item(s) cleared, {} record(s), {} freed, {} failed.",
+                res.cleared_items,
+                res.records_deleted,
+                format_bytes(res.bytes_freed),
+                res.failed_items
+            ));
+            if res.failed_items > 0 {
                 success = false;
             }
         }
