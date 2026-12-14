@@ -407,7 +407,9 @@ export component MainWindow inherits Window {
         y: 0;
         width: 100%;
         height: 100%;
-        border-radius: 12px;
+        // Slightly larger than the content panel's 14px so the panel's
+        // rounded corners always sit inside the frame.
+        border-radius: 18px;
         clip: true;
         background: Theme.surface;
 
@@ -436,6 +438,11 @@ export component MainWindow inherits Window {
                 vertical-stretch: 1;
                 height: 100%;
                 VerticalLayout {
+                // Small frame margin on the window-edge sides so the panel's
+                // rounded corners sit inside the window's own rounding.
+                padding-top: 6px;
+                padding-right: 6px;
+                padding-bottom: 6px;
                 // Content panel: rounded on the left so the sidebar wraps
                 // around it (AVG TuneUp style). The title strip lives inside
                 // the panel, like AVG.
@@ -443,11 +450,11 @@ export component MainWindow inherits Window {
                     vertical-stretch: 1;
                     max-height: 10000px;
                     background: Theme.bg;
-                    // Thin strip wrapping the whole content panel.
+                    // Strip wrapping the whole content panel, in the sidebar
+                    // colour, with all four corners rounded.
                     border-width: 4px;
-                    border-color: Theme.border;
-                    border-top-left-radius: 14px;
-                    border-bottom-left-radius: 14px;
+                    border-color: Theme.surface;
+                    border-radius: 14px;
                     clip: true;
                     VerticalLayout {
                 // Custom title bar (the window has no OS decorations),
