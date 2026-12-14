@@ -7,7 +7,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use slint::{ComponentHandle, Model, ModelRc, VecModel};
 use tuneup_cleaner::{
-    delete_items, delete_paths, scan_all, CleanCategoryId, CleanItem, CleanPlan,
+    delete_items, delete_paths, scan_all, summarize, CleanCategoryId, CleanItem, CleanPlan,
 };
 use tuneup_platform::format_bytes;
 use tuneup_storage::Storage;
@@ -306,6 +306,67 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
                     if w.get_cleaner_storage_note().is_empty() {
                         w.set_cleaner_storage_note("".into());
                     }
+                });
+            });
+        });
+    }
+
+    {
+        // Dashboard "CLEAN ALL": scan and remove the safe junk categories
+        // (temporary files, app/thumbnail caches, browser caches) in one go.
+        let weak = window.as_weak();
+        let state = state.clone();
+        window.on_quick_clean(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if w.get_cleaner_cleaning() {
+                return;
+            }
+            w.set_cleaner_cleaning(true);
+            w.set_cleaner_progress(0.0);
+            w.set_cleaner_step("Quick clean: scanning for junk…".into());
+            w.set_cleaner_status("".into());
+
+            let weak = weak.clone();
+            let state = state.clone();
+            std::thread::spawn(move || {
+                let flag = Arc::new(AtomicBool::new(false));
+                let report = scan_all(&flag);
+                let safe = [
+                    CleanCategoryId::TempFiles,
+                    CleanCategoryId::AppCaches,
+                    CleanCategoryId::ThumbnailCaches,
+                    CleanCategoryId::BrowserCaches,
+                ];
+                let items: Vec<CleanItem> = report
+                    .results
+                    .iter()
+                    .filter(|r| safe.contains(&r.category))
+                    .flat_map(|r| r.items.iter().cloned())
+                    .collect();
+                let cleaned: std::collections::HashSet<std::path::PathBuf> =
+                    items.iter().map(|i| i.path.clone()).collect();
+                let result = delete_items(&items, &flag);
+                let note = summarize(&result);
+                crate::append_action_log(
+                    "quick-clean",
+                    "Quick clean",
+                    &note,
+                    result.error_count() == 0,
+                );
+
+                // Refresh the shared plan so the Junk Cleaner page agrees
+                // with the dashboard after the cleanup.
+                if let Ok(mut s) = state.lock() {
+                    let mut plan = report;
+                    for r in &mut plan.results {
+                        r.items.retain(|it| !cleaned.contains(&it.path));
+                    }
+                    s.plan = Some(plan);
+                }
+                let _ = weak.upgrade_in_event_loop(move |w| {
+                    w.set_cleaner_cleaning(false);
+                    apply_plan(&w, &state);
+                    w.set_cleaner_status(format!("Quick clean finished: {note}").into());
                 });
             });
         });

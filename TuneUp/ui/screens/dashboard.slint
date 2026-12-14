@@ -2,7 +2,175 @@ import { Theme } from "../styles/theme.slint";
 import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
 import { NavIcon } from "../components/navigation.slint";
 import { DashboardData, Metric, HealthSummary, ScanData } from "../models.slint";
-import { ScanCenterContent } from "scan_center.slint";
+
+// One tool row inside the Quick clean card (AVG style).
+component QuickCleanRow inherits Rectangle {
+    in property <string> icon-id;
+    in property <string> title;
+    in property <string> detail;
+    in property <string> amount;
+    callback see-data();
+
+    height: 58px;
+    background: transparent;
+
+    HorizontalLayout {
+        spacing: 10px;
+        alignment: start;
+        NavIcon {
+            icon-id: root.icon-id;
+            tint: Theme.text-muted;
+            y: 4px;
+        }
+        VerticalLayout {
+            horizontal-stretch: 1;
+            spacing: 1px;
+            Text { text: root.title; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+            Text { text: root.detail; color: Theme.text-muted; font-size: Theme.font-caption; wrap: word-wrap; }
+        }
+        Text {
+            text: root.amount;
+            color: Theme.text;
+            font-size: Theme.font-caption;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            width: 96px;
+            height: 30px;
+            border-radius: 15px;
+            border-width: 1px;
+            border-color: Theme.border;
+            background: see-btn.has-hover ? Theme.surface-raised : transparent;
+            accessible-role: button;
+            accessible-label: "See data for " + root.title;
+            Text { text: "SEE DATA"; color: Theme.text; font-size: 10px; font-weight: 700; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+            see-btn := TouchArea { clicked => { root.see-data(); } }
+        }
+    }
+}
+
+// AVG-style "Quick clean" summary of everything found so far.
+component QuickCleanCard inherits Rectangle {
+    in property <string> junk-size;
+    in property <int> junk-files;
+    in property <int> privacy-count;
+    in property <int> registry-count;
+    in property <int> shortcuts-count;
+    in property <bool> cleaning;
+    in property <float> progress;
+    in property <string> status;
+    in property <bool> expanded: false;
+
+    callback clean-all();
+    callback open-junk();
+    callback open-privacy();
+    callback open-registry();
+    callback open-shortcuts();
+    callback toggle-expanded();
+
+    property <int> total-items: root.junk-files + root.privacy-count + root.registry-count + root.shortcuts-count;
+
+    background: Theme.surface;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            NavIcon { icon-id: "junk-cleaner"; tint: Theme.text-muted; }
+            Text { text: "Quick clean"; color: Theme.text; font-size: Theme.font-heading; font-weight: 600; vertical-alignment: center; }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            Text { text: root.junk-size; color: Theme.warning; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: "and"; color: Theme.text; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.total-items; color: Theme.warning; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: "items to clean"; color: Theme.text; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+        }
+
+        Text {
+            text: "Free up space and keep your PC running fast in one click.";
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-m;
+            alignment: start;
+            Rectangle {
+                width: 118px;
+                height: 38px;
+                border-radius: 19px;
+                background: root.cleaning ? Theme.surface-raised : clean-btn.has-hover ? #4fd873 : Theme.healthy;
+                accessible-role: button;
+                accessible-label: root.cleaning ? "Quick clean in progress" : "Clean all safe junk files";
+                Text { text: root.cleaning ? "CLEANING…" : "CLEAN ALL"; color: black; font-size: Theme.font-caption; font-weight: 700; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
+                clean-btn := TouchArea { enabled: !root.cleaning; clicked => { root.clean-all(); } }
+            }
+            Rectangle {
+                width: 132px;
+                height: 38px;
+                background: review-btn.has-hover ? Theme.surface-raised : transparent;
+                accessible-role: button;
+                accessible-label: root.expanded ? "Hide the items found" : "Review the items found";
+                HorizontalLayout {
+                    spacing: 6px;
+                    alignment: center;
+                    Text { text: "REVIEW ITEMS"; color: Theme.text; font-size: Theme.font-caption; font-weight: 700; vertical-alignment: center; }
+                    Text { text: root.expanded ? "▴" : "▾"; color: Theme.text; font-size: Theme.font-caption; vertical-alignment: center; }
+                }
+                review-btn := TouchArea { clicked => { root.toggle-expanded(); } }
+            }
+        }
+
+        if root.cleaning: UsageBar { percent: root.progress * 100; invert: true; }
+
+        if root.status != "": Text {
+            text: root.status;
+            color: Theme.text-muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+
+        if root.expanded: VerticalLayout {
+            spacing: 4px;
+            QuickCleanRow {
+                icon-id: "junk-cleaner";
+                title: "Junk Cleaner";
+                detail: "Temporary files, caches and thumbnails.";
+                amount: root.junk-size + " (" + root.junk-files + " items)";
+                see-data => { root.open-junk(); }
+            }
+            QuickCleanRow {
+                icon-id: "privacy";
+                title: "Browser Cleaner";
+                detail: "Clears cache, cookies and browsing history on the Privacy page.";
+                amount: root.privacy-count + " traces";
+                see-data => { root.open-privacy(); }
+            }
+            QuickCleanRow {
+                icon-id: "registry";
+                title: "Broken Registry Keys";
+                detail: "Fixes registry errors that can slow your PC.";
+                amount: root.registry-count + " items";
+                see-data => { root.open-registry(); }
+            }
+            QuickCleanRow {
+                icon-id: "shortcuts";
+                title: "Broken Shortcuts";
+                detail: "Removes shortcuts that no longer target a file.";
+                amount: root.shortcuts-count + " items";
+                see-data => { root.open-shortcuts(); }
+            }
+        }
+    }
+}
 
 component UsageCard inherits Card {
     in property <float> percent;
@@ -291,6 +459,13 @@ export component DashboardScreen inherits Rectangle {
     callback begin-scan();
     callback cancel-scan();
     callback refresh();
+    // Quick clean card.
+    in property <bool> cleaner-cleaning;
+    in property <float> cleaner-progress;
+    in property <string> cleaner-status;
+    in property <int> shortcuts-count;
+    callback clean-all();
+    property <bool> review-expanded: false;
     callback open-junk();
     callback open-drivers();
     callback open-privacy();
@@ -365,12 +540,30 @@ export component DashboardScreen inherits Rectangle {
                 }
             }
 
-            // Scan progress and results, previously the Scan Center page.
-            ScanCenterContent {
-                data: root.scan;
-                scanning: root.scanning;
-                progress: root.scan-progress;
-                step: root.scan-step;
+            // Live scan progress (results are summarized by the cards below).
+            if root.scanning: Card {
+                heading: "SCANNING";
+                Text { text: root.scan-step; color: Theme.text; font-size: Theme.font-body; }
+                UsageBar { percent: root.scan-progress * 100; invert: true; }
+            }
+
+            // AVG-style Quick clean summary.
+            QuickCleanCard {
+                junk-size: root.junk-size;
+                junk-files: root.junk-files;
+                privacy-count: root.privacy-count;
+                registry-count: root.registry-count;
+                shortcuts-count: root.shortcuts-count;
+                cleaning: root.cleaner-cleaning;
+                progress: root.cleaner-progress;
+                status: root.cleaner-status;
+                expanded: root.review-expanded;
+                clean-all => { root.clean-all(); }
+                open-junk => { root.open-junk(); }
+                open-privacy => { root.open-privacy(); }
+                open-registry => { root.open-registry(); }
+                open-shortcuts => { root.open-junk(); }
+                toggle-expanded => { root.review-expanded = !root.review-expanded; }
             }
 
             Card {

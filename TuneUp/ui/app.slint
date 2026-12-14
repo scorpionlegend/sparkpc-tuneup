@@ -106,6 +106,7 @@ export component MainWindow inherits Window {
     in property <string> cleaner-step;
     in property <CleanResultData> cleaner-result: { completed: false, bytes-freed: "0 B", files-deleted: 0, error-count: 0, summary: "" };
     in property <string> cleaner-storage-note;
+    callback quick-clean();
     // Carried across the component boundary because .slint handlers cannot
     // receive callback arguments.
     in-out property <bool> cleaner-select-all-value: false;
@@ -525,6 +526,11 @@ export component MainWindow inherits Window {
                     scan-step: root.scan-step;
                     begin-scan => { root.start-scan(); }
                     cancel-scan => { root.cancel-scan(); }
+                    cleaner-cleaning: root.cleaner-cleaning;
+                    cleaner-progress: root.cleaner-progress;
+                    cleaner-status: root.cleaner-status;
+                    shortcuts-count: root.cleaner-shortcuts.length;
+                    clean-all => { root.quick-clean(); }
                     open-junk => { root.current-page = 1; root.junk-sub = 0; }
                     open-drivers => { root.current-page = 5; }
                     open-privacy => { root.current-page = 1; root.junk-sub = 2; }
