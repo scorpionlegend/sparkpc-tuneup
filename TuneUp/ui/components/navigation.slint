@@ -37,7 +37,10 @@ export component Sidebar inherits Rectangle {
 
     background: Theme.surface;
     width: root.expanded ? 248px : 76px;
-    animate width { duration: Theme.anim; easing: ease-out; }
+    // AVG TuneUp-like slide: ~350ms, slow-fast-slow. The labels stay at a
+    // fixed position and are revealed/clipped by this width (see below).
+    animate width { duration: 350ms; easing: ease-in-out; }
+    clip: true;
 
     // Wraps all content so hovering anywhere inside (including over the
     // nav buttons) keeps the sidebar expanded.
@@ -48,6 +51,9 @@ export component Sidebar inherits Rectangle {
 
         Flickable {
             vertical-stretch: 1;
+            // Fill the leftover height so the Settings entry stays pinned to
+            // the bottom of the sidebar in both collapsed and expanded states.
+            max-height: 10000px;
             content-height: list.preferred-height;
             list := VerticalLayout {
                 spacing: 4px;
@@ -71,17 +77,26 @@ export component Sidebar inherits Rectangle {
                         padding-left: 14px;
                         padding-right: 14px;
                         spacing: 12px;
-                        alignment: root.expanded ? start : center;
+                        // Icons stay at the same x in both states (like AVG):
+                        // never re-centre, or the icon jumps sideways.
+                        alignment: start;
                         NavIcon {
                             icon-id: item.id;
                             tint: i == root.current ? Theme.accent : Theme.text-faint;
                         }
-                        if root.expanded: Text {
+                        // Always present: the animated sidebar width clips
+                        // the label during the slide, and the opacity fade
+                        // avoids any pop at the ends of the motion.
+                        Text {
                             text: item.title;
                             color: i == root.current ? Theme.text : Theme.text-muted;
                             font-size: Theme.font-body;
                             vertical-alignment: center;
                             horizontal-stretch: 1;
+                            // No elide: like AVG, labels are clipped by the
+                            // sidebar edge mid-transition, not ellipsised.
+                            opacity: root.expanded ? 1 : 0;
+                            animate opacity { duration: 200ms; easing: ease-out; }
                         }
                     }
                     ta := TouchArea { clicked => { root.current = i; } }
@@ -89,10 +104,12 @@ export component Sidebar inherits Rectangle {
             }
         }
 
-        if root.expanded: Text {
+        Text {
             text: "v" + root.version;
             color: Theme.text-faint;
             font-size: Theme.font-caption;
+            opacity: root.expanded ? 1 : 0;
+            animate opacity { duration: 200ms; easing: ease-out; }
         }
 
         // Settings is pinned to the very bottom of the sidebar, apart from
@@ -117,17 +134,19 @@ export component Sidebar inherits Rectangle {
                 padding-left: 14px;
                 padding-right: 14px;
                 spacing: 12px;
-                alignment: root.expanded ? start : center;
+                alignment: start;
                 NavIcon {
                     icon-id: "settings";
                     tint: root.current >= root.items.length ? Theme.accent : Theme.text-faint;
                 }
-                if root.expanded: Text {
+                Text {
                     text: "Settings";
                     color: root.current >= root.items.length ? Theme.text : Theme.text-muted;
                     font-size: Theme.font-body;
                     vertical-alignment: center;
                     horizontal-stretch: 1;
+                    opacity: root.expanded ? 1 : 0;
+                    animate opacity { duration: 200ms; easing: ease-out; }
                 }
             }
             settings-btn := TouchArea { clicked => { root.current = root.items.length; } }
