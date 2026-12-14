@@ -279,33 +279,6 @@ component PillButton inherits Rectangle {
     pb := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
-// Compact pill used by the Widget gallery controls.
-component MiniPill inherits Rectangle {
-    in property <string> label;
-    in property <bool> active: false;
-    callback clicked();
-
-    height: 28px;
-    width: mini-label.preferred-width + 24px;
-    border-radius: 14px;
-    background: root.active ? Theme.accent-soft : mini-ta.has-hover ? Theme.surface-raised : transparent;
-    border-width: 1px;
-    border-color: root.active ? Theme.accent : Theme.border;
-    accessible-role: button;
-    accessible-label: root.label;
-    mini-label := Text {
-        text: root.label;
-        color: root.active ? Theme.text : Theme.text-muted;
-        font-size: Theme.font-caption;
-        font-weight: 600;
-        width: 100%;
-        height: 100%;
-        horizontal-alignment: center;
-        vertical-alignment: center;
-    }
-    mini-ta := TouchArea { clicked => { root.clicked(); } }
-}
-
 // AVG-style action widget: header, a headline with the detected amount in
 // the warning colour, a description, and buttons that act right here on the
 // dashboard (they do not navigate to the tool's page).
@@ -568,76 +541,6 @@ component AutoCleanWidget inherits Rectangle {
     }
 }
 
-// Miniature of a widget for the gallery, in its square or wide shape.
-component WidgetPreview inherits Rectangle {
-    in property <string> widget-icon;
-    in property <string> widget-title;
-    in property <string> line;
-    in property <bool> active: false;
-    in property <bool> wide: false;
-    in property <bool> placed: false;
-
-    horizontal-stretch: 1;
-    height: 120px;
-    background: Theme.surface;
-    border-radius: 10px;
-    border-width: 1px;
-    border-color: root.placed ? Theme.accent : Theme.border;
-
-    VerticalLayout {
-        padding: 10px;
-        spacing: 5px;
-        HorizontalLayout {
-            spacing: 6px;
-            NavIcon {
-                icon-id: root.widget-icon;
-                tint: root.placed ? Theme.accent : Theme.text-muted;
-            }
-            Text {
-                text: root.widget-title;
-                color: Theme.text;
-                font-size: Theme.font-caption;
-                font-weight: 700;
-                vertical-alignment: center;
-                horizontal-stretch: 1;
-                overflow: elide;
-            }
-        }
-        Text {
-            text: root.line;
-            color: root.active ? Theme.warning : Theme.text;
-            font-size: root.wide ? Theme.font-body : Theme.font-caption;
-            font-weight: 700;
-            wrap: word-wrap;
-            vertical-stretch: 1;
-        }
-        HorizontalLayout {
-            spacing: 5px;
-            alignment: start;
-            Rectangle {
-                width: root.wide ? 64px : 44px;
-                height: 12px;
-                border-radius: 6px;
-                background: Theme.healthy;
-            }
-            if root.wide: Rectangle {
-                width: 40px;
-                height: 12px;
-                border-radius: 6px;
-                border-width: 1px;
-                border-color: Theme.border;
-                background: transparent;
-            }
-        }
-        if root.wide: Rectangle {
-            height: 6px;
-            border-radius: 3px;
-            background: Theme.surface-raised;
-            width: 70%;
-        }
-    }
-}
-
 // One "take this step" card: icon, title, amount in accent-worthy style,
 // description, and Go / See-data buttons (both navigate to the tool).
 component ActionCard inherits Card {
@@ -737,30 +640,17 @@ export component DashboardScreen inherits Rectangle {
     in-out property <int> auto-clean-frequency: 0;
     in-out property <int> auto-clean-day-index: 6;
     // Widget customization: the Dashboard starts empty and is arranged from
-    // the gallery (opened with the + button).
+    // the gallery (its own window, opened with the + button).
     in property <[DashboardWidgetEntry]> widgets;
-    in property <bool> gallery-open;
-    in property <[DashboardWidgetInfo]> gallery;
     in-out property <string> widget-action-id: "";
-    in-out property <int> widget-move-delta: 0;
-    in-out property <int> widget-size: 0;
     in-out property <length> widget-cell-step: 0px;
     // Free canvas layout.
     in property <length> canvas-height: 600px;
     in-out property <length> widget-drop-x: 0px;
     in-out property <length> widget-drop-y: 0px;
-    in-out property <string> gallery-query: "";
-    in-out property <string> gallery-selected: "";
-    in property <[SettingOption]> gallery-list;
-    callback add-widget();
     callback remove-widget();
-    callback move-widget();
-    callback set-widget-size();
-    callback search-gallery();
-    callback fly-widget();
     callback drop-widget();
     callback open-gallery();
-    callback close-gallery();
 
     // Scan Center content is embedded in this overview page.
     in property <ScanData> scan;
@@ -811,47 +701,6 @@ export component DashboardScreen inherits Rectangle {
         return 80px;
     }
 
-    // One-line live summary shown in each gallery tile's preview.
-    function preview-line(id: string) -> string {
-        if (id == "quick-clean") { return root.junk-size + " · " + root.junk-files + " items"; }
-        if (id == "health") { return root.health.score >= 0 ? "Score " + root.health.score : "No scan yet"; }
-        if (id == "auto-clean") { return root.auto-clean-enabled ? "Scheduled" : "Not scheduled"; }
-        if (id == "software") { return root.software-searched ? (root.software-count > 0 ? root.software-count + " to update" : "Up to date") : "Not checked yet"; }
-        if (id == "drivers") { return root.drivers-searched ? (root.drivers-count > 0 ? root.drivers-count + " available" : "Up to date") : "Not checked yet"; }
-        if (id == "junk") { return root.junk-files > 0 ? root.junk-size + " to clean" : "Nothing found"; }
-        if (id == "privacy") { return root.privacy-count + " traces found"; }
-        if (id == "startup") { return root.startup-disabled + " of " + root.startup-count + " disabled"; }
-        if (id == "registry") { return root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken links" : "Looks intact") : "Not scanned"; }
-        if (id == "stats") { return root.stats-freed + " regained"; }
-        if (id == "help") { return "About SparkPC"; }
-        if (id == "processor") { return round(root.data.cpu-percent) + "% CPU"; }
-        if (id == "memory") { return round(root.data.memory-percent) + "% RAM"; }
-        if (id == "storage") { return root.data.disks.length + " volumes"; }
-        if (id == "battery") { return root.data.battery-kind == 0 ? round(root.data.battery-percent) + "%" : "No battery"; }
-        if (id == "system") { return "OS & device details"; }
-        return "";
-    }
-
-    // Whether a tile's preview line should stand out (something to act on).
-    function preview-active(id: string) -> bool {
-        if (id == "software") { return root.software-count > 0; }
-        if (id == "drivers") { return root.drivers-count > 0; }
-        if (id == "junk") { return root.junk-files > 0; }
-        if (id == "privacy") { return root.privacy-count > 0; }
-        if (id == "registry") { return root.registry-count > 0; }
-        return false;
-    }
-
-    // Fly-to-Dashboard animation: a ghost of the picked widget glides from
-    // its gallery tile to the top of the widget zone.
-    in-out property <bool> flying: false;
-    property <float> fly-progress: root.flying ? 1 : 0;
-    animate fly-progress { duration: 450ms; easing: ease-in-out; }
-    property <length> fly-from-x: 0px;
-    property <length> fly-from-y: 0px;
-    property <string> fly-title: "";
-    property <string> fly-icon: "dashboard";
-
     flick := Flickable {
         // Scroll vertically only: pin the content to the viewport width so a
         // wide widget can never push the page (and its header buttons) out.
@@ -870,7 +719,7 @@ export component DashboardScreen inherits Rectangle {
             alignment: start;
 
             // Empty Dashboard: Apple-style placeholder with the + affordance.
-            if root.widgets.length == 0 && !root.gallery-open: Rectangle {
+            if root.widgets.length == 0: Rectangle {
                 height: 180px;
                 border-radius: Theme.radius-card;
                 border-width: 2px;
@@ -899,7 +748,12 @@ export component DashboardScreen inherits Rectangle {
                         horizontal-alignment: center;
                     }
                 }
-                empty-btn := TouchArea { clicked => { root.open-gallery(); } }
+                empty-btn := TouchArea {
+                    clicked => {
+                        root.widget-cell-step = cell-width + Theme.space-l;
+                        root.open-gallery();
+                    }
+                }
             }
 
             // The widget zone: a free canvas. Drag a widget anywhere; on
@@ -954,21 +808,21 @@ export component DashboardScreen inherits Rectangle {
                                 // widget follows the content so it stays under
                                 // the pointer.
                                 if (drag.view-y < 72px) {
-                                    drag.before = flick.viewport-y;
-                                    flick.viewport-y = max(0px, flick.viewport-y - 16px);
-                                    drag.pos-y = drag.pos-y - (drag.before - flick.viewport-y);
+                                    drag.before = flick.content-y;
+                                    flick.content-y = max(0px, flick.content-y - 16px);
+                                    drag.pos-y = drag.pos-y - (drag.before - flick.content-y);
                                 }
                                 if (drag.view-y > flick.height - 72px) {
-                                    drag.before = flick.viewport-y;
-                                    flick.viewport-y = min(drag.max-scroll, flick.viewport-y + 16px);
-                                    drag.pos-y = drag.pos-y + (flick.viewport-y - drag.before);
+                                    drag.before = flick.content-y;
+                                    flick.content-y = min(drag.max-scroll, flick.content-y + 16px);
+                                    drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
                                 }
                             }
                             // The wheel scrolls the canvas during a drag too.
                             scroll-event(event) => {
-                                drag.before = flick.viewport-y;
-                                flick.viewport-y = max(0px, min(drag.max-scroll, flick.viewport-y - event.delta-y));
-                                drag.pos-y = drag.pos-y + (flick.viewport-y - drag.before);
+                                drag.before = flick.content-y;
+                                flick.content-y = max(0px, min(drag.max-scroll, flick.content-y - event.delta-y));
+                                drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
                                 return EventResult.accept;
                             }
                         }
@@ -1024,6 +878,26 @@ export component DashboardScreen inherits Rectangle {
                                         color: Theme.text-muted;
                                         font-size: Theme.font-caption;
                                         wrap: word-wrap;
+                                    }
+                                }
+                            }
+                            // Recent health scans, newest first.
+                            if root.scan.history.length > 0: VerticalLayout {
+                                spacing: 4px;
+                                Text {
+                                    text: "SCAN HISTORY";
+                                    color: Theme.text-muted;
+                                    font-size: Theme.font-caption;
+                                    font-weight: 600;
+                                    letter-spacing: 1px;
+                                }
+                                for row[i] in root.scan.history: Rectangle {
+                                    height: i < (entry.size == 1 ? 6 : 3) ? 18px : 0px;
+                                    HorizontalLayout {
+                                        spacing: 12px;
+                                        Text { text: row.when; color: Theme.text-muted; font-size: Theme.font-caption; width: 88px; }
+                                        Text { text: row.score >= 0 ? "Score " + row.score : "No score"; color: Theme.text; font-size: Theme.font-caption; width: 64px; }
+                                        Text { text: row.detail; color: Theme.text-faint; font-size: Theme.font-caption; horizontal-stretch: 1; overflow: elide; }
                                     }
                                 }
                             }
@@ -1303,202 +1177,6 @@ export component DashboardScreen inherits Rectangle {
     }
 
 
-    // Dims the Dashboard behind the floating Widget gallery.
-    if root.gallery-open: Rectangle {
-        width: 100%;
-        height: 100%;
-        background: black.with-alpha(0.45);
-    }
-
-    if root.gallery-open: Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: (parent.height - self.height) / 2;
-        width: min(parent.width - 160px, 760px);
-        height: min(parent.height - 160px, 520px);
-        background: Theme.surface;
-        border-radius: Theme.radius-card;
-        border-width: 1px;
-        border-color: Theme.border;
-        VerticalLayout {
-            padding: 16px;
-            spacing: 10px;
-            Text {
-                text: "Widget gallery";
-                color: Theme.text;
-                font-size: Theme.font-heading;
-                font-weight: 600;
-            }
-            // Search field.
-            Rectangle {
-                height: 36px;
-                background: Theme.bg;
-                border-radius: Theme.radius-control;
-                border-width: 1px;
-                border-color: Theme.border;
-                search-input := TextInput {
-                    x: 12px;
-                    width: parent.width - 24px;
-                    height: parent.height;
-                    text <=> root.gallery-query;
-                    color: Theme.text;
-                    font-size: Theme.font-body;
-                    vertical-alignment: center;
-                    edited => { root.search-gallery(); }
-                    accepted => { root.search-gallery(); }
-                }
-                if root.gallery-query == "": Text {
-                    x: 12px;
-                    height: parent.height;
-                    text: "Search widgets";
-                    color: Theme.text-faint;
-                    font-size: Theme.font-body;
-                    vertical-alignment: center;
-                }
-            }
-            HorizontalLayout {
-                spacing: 16px;
-                alignment: start;
-                // The widget list.
-                VerticalLayout {
-                    width: 190px;
-                    spacing: 2px;
-                    Flickable {
-                        vertical-stretch: 1;
-                        content-height: widget-list.preferred-height;
-                        widget-list := VerticalLayout {
-                            spacing: 2px;
-                        for item in root.gallery-list: Rectangle {
-                            height: 30px;
-                            border-radius: Theme.radius-control;
-                            background: item.active ? Theme.accent-soft : item-ta.has-hover ? Theme.surface-raised : transparent;
-                            Text {
-                                text: item.label;
-                                color: item.active ? Theme.text : Theme.text-muted;
-                                font-size: Theme.font-body;
-                                x: 10px;
-                                width: parent.width - 20px;
-                                height: parent.height;
-                                vertical-alignment: center;
-                                overflow: elide;
-                            }
-                            item-ta := TouchArea {
-                                clicked => {
-                                    root.gallery-selected = item.key;
-                                    root.search-gallery();
-                                }
-                            }
-                        }
-                        }
-                    }
-                    if root.gallery-list.length == 0: Text {
-                        text: "No widgets match.";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-caption;
-                        wrap: word-wrap;
-                    }
-                }
-                // Size choices for the selected widget.
-                GridLayout {
-                    horizontal-stretch: 1;
-                    spacing: 10px;
-                    for info in root.gallery: Rectangle {
-                        row: info.row;
-                        col: info.col;
-                        height: 200px;
-                        horizontal-stretch: 1;
-                        background: Theme.bg;
-                        border-radius: Theme.radius-control;
-                        border-width: info.added ? 2px : 1px;
-                        border-color: info.added ? Theme.accent : Theme.border;
-                        tile-content := VerticalLayout {
-                            padding: 10px;
-                            spacing: 6px;
-                            // Picture preview of the widget, in the
-                            // shape it will have on the Dashboard.
-                            Rectangle {
-                                height: 122px;
-                                VerticalLayout {
-                                    padding-left: info.size == 0 ? 90px : 0px;
-                                    padding-right: info.size == 0 ? 90px : 0px;
-                                    WidgetPreview {
-                                        widget-icon: info.icon;
-                                        widget-title: info.title;
-                                        line: preview-line(info.id);
-                                        active: preview-active(info.id);
-                                        wide: info.size == 1;
-                                        placed: info.added;
-                                    }
-                                }
-                            }
-                            HorizontalLayout {
-                                spacing: 6px;
-                                VerticalLayout {
-                                    horizontal-stretch: 1;
-                                    spacing: 0px;
-                                    Text {
-                                        text: info.size == 0 ? "Square" : info.size == 1 ? "Rectangle" : "Portrait";
-                                        color: Theme.text;
-                                        font-size: Theme.font-caption;
-                                        font-weight: 600;
-                                    }
-                                    Text {
-                                        text: info.added ? "Placed on your Dashboard" : info.present ? "Click to switch to this size" : "Click to place on your Dashboard";
-                                        color: info.added ? Theme.accent : Theme.text-faint;
-                                        font-size: Theme.font-caption;
-                                        overflow: elide;
-                                    }
-                                }
-                                if info.added: MiniPill {
-                                    label: "REMOVE";
-                                    clicked => {
-                                        root.widget-action-id = info.id;
-                                        root.remove-widget();
-                                        root.close-gallery();
-                                    }
-                                }
-                            }
-                        }
-                        if !info.added: tile-btn := TouchArea {
-                            clicked => {
-                                // Capture where the tile is before the
-                                // gallery closes and the layout shifts.
-                                root.fly-from-x = tile-content.absolute-position.x
-                                    - flick.absolute-position.x
-                                    + (tile-content.width - 200px) / 2;
-                                root.fly-from-y = tile-content.absolute-position.y
-                                    - flick.absolute-position.y;
-                                root.fly-title = info.title;
-                                root.fly-icon = info.icon;
-                                root.flying = true;
-                                root.fly-widget();
-                                root.widget-action-id = info.id;
-                                root.widget-size = info.size;
-                                // Lets the Rust side find a free spot.
-                                root.widget-cell-step = cell-width + Theme.space-l;
-                                root.add-widget();
-                                root.close-gallery();
-                            }
-                        }
-                    }
-                }
-            }
-            HorizontalLayout {
-                spacing: 8px;
-                Text {
-                    text: "Pick a size to place a widget on your Dashboard.";
-                    color: Theme.text-faint;
-                    font-size: Theme.font-caption;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                }
-                PillButton {
-                    label: "DONE";
-                    clicked => { root.close-gallery(); }
-                }
-            }
-        }
-    }
-
     // Pinned header: stays in place while the content scrolls under it.
     Rectangle {
         y: 0;
@@ -1570,41 +1248,15 @@ export component DashboardScreen inherits Rectangle {
                             horizontal-alignment: center;
                             vertical-alignment: center;
                         }
-                        plus-btn := TouchArea { clicked => { root.open-gallery(); } }
+                        plus-btn := TouchArea {
+                        clicked => {
+                            root.widget-cell-step = cell-width + Theme.space-l;
+                            root.open-gallery();
+                        }
+                    }
                     }
                 }
         }
     }
-    // Ghost of the picked widget, gliding from its gallery tile into the
-    // Dashboard. It fades out as it lands; the widget itself is added
-    // immediately.
-    Rectangle {        width: 200px;
-        height: 64px;
-        x: root.fly-from-x + ((root.width - 200px) / 2 - root.fly-from-x) * root.fly-progress;
-        y: root.fly-from-y + (64px - root.fly-from-y) * root.fly-progress;
-        opacity: root.flying ? 1 - root.fly-progress : 0;
-        border-radius: 10px;
-        background: Theme.surface;
-        border-width: 1px;
-        border-color: Theme.accent;
-        VerticalLayout {
-            padding: 8px;
-            spacing: 4px;
-            HorizontalLayout {
-                spacing: 6px;
-                NavIcon { icon-id: root.fly-icon; tint: Theme.accent; }
-                Text {
-                    text: root.fly-title;
-                    color: Theme.text;
-                    font-size: Theme.font-caption;
-                    font-weight: 700;
-                    vertical-alignment: center;
-                    horizontal-stretch: 1;
-                    overflow: elide;
-                }
-            }
-            Rectangle { height: 6px; border-radius: 3px; background: Theme.surface-raised; width: 70%; }
-            Rectangle { height: 6px; border-radius: 3px; background: Theme.surface-raised; width: 45%; }
-        }
-    }
+
 }

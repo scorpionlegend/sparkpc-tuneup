@@ -67,7 +67,7 @@ fn read(storage: &Storage, key: &str, default: &str) -> String {
         .unwrap_or_else(|| default.to_string())
 }
 
-fn open_storage() -> Option<Storage> {
+pub(crate) fn open_storage() -> Option<Storage> {
     let dir = tuneup_platform::data_dir()?;
     Storage::open(&dir.join("tuneup.sqlite3")).ok()
 }
@@ -273,17 +273,17 @@ pub(crate) fn canvas_height(list: &[PlacedWidget]) -> f32 {
     (bottom + 40.0).max(600.0)
 }
 
-fn load_widgets(storage: &Storage) -> Vec<PlacedWidget> {
+pub(crate) fn load_widgets(storage: &Storage) -> Vec<PlacedWidget> {
     parse_widgets(&read(storage, WIDGETS_KEY, ""))
 }
 
-fn save_widgets(storage: &Storage, list: &[PlacedWidget]) -> Result<(), String> {
+pub(crate) fn save_widgets(storage: &Storage, list: &[PlacedWidget]) -> Result<(), String> {
     storage
         .set_setting(WIDGETS_KEY, &serialize_widgets(list))
         .map_err(|e| format!("Could not save the widget layout: {e}"))
 }
 
-fn push_widgets(w: &MainWindow, list: &[PlacedWidget]) {
+pub(crate) fn push_widgets(w: &MainWindow, list: &[PlacedWidget]) {
     let entries: Vec<DashboardWidgetEntry> = list
         .iter()
         .map(|widget| DashboardWidgetEntry {
@@ -296,63 +296,6 @@ fn push_widgets(w: &MainWindow, list: &[PlacedWidget]) {
         .collect();
     w.set_dashboard_widgets(ModelRc::new(VecModel::from(entries)));
     w.set_dashboard_canvas_height(canvas_height(list));
-    push_gallery(w, list);
-}
-
-fn push_gallery(w: &MainWindow, list: &[PlacedWidget]) {
-    let query = w.get_dashboard_gallery_query().to_lowercase();
-    let matches: Vec<&WidgetSpec> = WIDGET_CATALOG
-        .iter()
-        .filter(|spec| {
-            query.is_empty()
-                || spec.title.to_lowercase().contains(&query)
-                || spec.description.to_lowercase().contains(&query)
-        })
-        .collect();
-    let ids: Vec<&str> = matches.iter().map(|s| s.id).collect();
-    let selected = gallery_selection(&ids, &w.get_dashboard_gallery_selected());
-    w.set_dashboard_gallery_selected(selected.as_str().into());
-
-    // Left pane: every widget, marked when it is already on the Dashboard.
-    let items: Vec<SettingOption> = matches
-        .iter()
-        .map(|spec| {
-            let present = list.iter().any(|w| w.id == spec.id);
-            SettingOption {
-                key: spec.id.into(),
-                label: if present {
-                    format!("{}  ✓", spec.title)
-                } else {
-                    spec.title.to_string()
-                }
-                .into(),
-                active: spec.id == selected,
-            }
-        })
-        .collect();
-    w.set_dashboard_gallery_list(ModelRc::new(VecModel::from(items)));
-
-    // Right pane: the selected widget's size choices.
-    let tiles: Vec<DashboardWidgetInfo> = match WIDGET_CATALOG.iter().find(|s| s.id == selected) {
-        Some(spec) => (0..3)
-            .map(|size| {
-                let present = list.iter().find(|w| w.id == spec.id);
-                DashboardWidgetInfo {
-                    id: spec.id.into(),
-                    title: spec.title.into(),
-                    description: spec.description.into(),
-                    icon: spec.icon.into(),
-                    added: present.is_some_and(|w| w.size == size),
-                    present: present.is_some(),
-                    size,
-                    row: 0,
-                    col: size,
-                }
-            })
-            .collect(),
-        None => Vec::new(),
-    };
-    w.set_dashboard_widget_gallery(ModelRc::new(VecModel::from(tiles)));
 }
 
 /// Which widget stays selected after the list is filtered: the current one
@@ -427,7 +370,7 @@ fn apply_schedule(enable: bool, daily: bool, day: &str) -> Result<(), String> {
 }
 
 /// Wires the Dashboard. Call once from `create_main_window`.
-pub fn init_dashboard(window: &MainWindow) {
+pub fn init_dashboard(window: &MainWindow, gallery: &std::rc::Rc<crate::GalleryWindow>) {
     // Restore the saved widget arrangement (empty on first run).
     if let Some(storage) = open_storage() {
         push_widgets(window, &load_widgets(&storage));
@@ -435,41 +378,30 @@ pub fn init_dashboard(window: &MainWindow) {
         push_widgets(window, &[]);
     }
 
-    // ----- Add a widget (or switch its size) from the gallery -----
+    // ----- Open the gallery window -----
+    {
+        let gallery = gallery.clone();
+        let weak = window.as_weak();
+        window.on_dashboard_open_gallery(move || {
+            let Some(w) = weak.upgrade() else { return };
+            gallery.set_widget_cell_step(w.get_dashboard_widget_cell_step());
+            crate::gallery_ui::refresh(&gallery);
+            let _ = gallery.show();
+        });
+    }
+
+    // ----- Reload the canvas after the gallery changed it -----
     {
         let weak = window.as_weak();
-        window.on_dashboard_add_widget(move || {
+        window.on_refresh_widgets(move || {
             let Some(w) = weak.upgrade() else { return };
-            let id = w.get_dashboard_widget_action_id().to_string();
-            let size = w.get_dashboard_widget_size();
-            w.set_dashboard_widget_action_id("".into());
-            if id.is_empty() {
-                return;
-            }
-            let Some(storage) = open_storage() else { return };
-            let mut list = load_widgets(&storage);
-            let changed = if let Some(entry) = list.iter_mut().find(|w| w.id == id) {
-                if entry.size == size {
-                    false
-                } else {
-                    entry.size = size;
-                    true
-                }
-            } else if add_widget(&mut list, &id, w.get_dashboard_widget_cell_step()) {
-                if let Some(entry) = list.iter_mut().find(|w| w.id == id) {
-                    entry.size = size;
-                }
-                true
-            } else {
-                false
-            };
-            if changed && save_widgets(&storage, &list).is_ok() {
-                push_widgets(&w, &list);
+            if let Some(storage) = open_storage() {
+                push_widgets(&w, &load_widgets(&storage));
             }
         });
     }
 
-    // ----- Remove a widget from the gallery -----
+    // ----- Remove a widget (the x on the widget) -----
     {
         let weak = window.as_weak();
         window.on_dashboard_remove_widget(move || {
@@ -484,88 +416,6 @@ pub fn init_dashboard(window: &MainWindow) {
             if remove_widget(&mut list, &id) && save_widgets(&storage, &list).is_ok() {
                 push_widgets(&w, &list);
             }
-        });
-    }
-
-    // ----- Move a widget up/down (gallery arrows) -----
-    {
-        let weak = window.as_weak();
-        window.on_dashboard_move_widget(move || {
-            let Some(w) = weak.upgrade() else { return };
-            let id = w.get_dashboard_widget_action_id().to_string();
-            let delta = w.get_dashboard_widget_move_delta();
-            w.set_dashboard_widget_action_id("".into());
-            w.set_dashboard_widget_move_delta(0);
-            if id.is_empty() || delta == 0 {
-                return;
-            }
-            let Some(storage) = open_storage() else { return };
-            let mut list = load_widgets(&storage);
-            if move_widget(&mut list, &id, delta) && save_widgets(&storage, &list).is_ok() {
-                push_widgets(&w, &list);
-            }
-        });
-    }
-
-    // ----- Filter the gallery -----
-    {
-        let weak = window.as_weak();
-        window.on_dashboard_search_gallery(move || {
-            let Some(w) = weak.upgrade() else { return };
-            let Some(storage) = open_storage() else { return };
-            let list = load_widgets(&storage);
-            push_gallery(&w, &list);
-        });
-    }
-
-    // ----- Change a widget's size (gallery) -----
-    {
-        let weak = window.as_weak();
-        window.on_dashboard_set_widget_size(move || {
-            let Some(w) = weak.upgrade() else { return };
-            let id = w.get_dashboard_widget_action_id().to_string();
-            let size = w.get_dashboard_widget_size();
-            w.set_dashboard_widget_action_id("".into());
-            if id.is_empty() {
-                return;
-            }
-            let Some(storage) = open_storage() else { return };
-            let mut list = load_widgets(&storage);
-            if set_widget_size(&mut list, &id, size) && save_widgets(&storage, &list).is_ok() {
-                push_widgets(&w, &list);
-            }
-        });
-    }
-
-    // ----- Drop a dragged widget at its new position -----
-    {
-        let weak = window.as_weak();
-        window.on_dashboard_drop_widget(move || {
-            let Some(w) = weak.upgrade() else { return };
-            let id = w.get_dashboard_widget_action_id().to_string();
-            let x = w.get_dashboard_widget_drop_x();
-            let y = w.get_dashboard_widget_drop_y();
-            w.set_dashboard_widget_action_id("".into());
-            if id.is_empty() {
-                return;
-            }
-            let Some(storage) = open_storage() else { return };
-            let mut list = load_widgets(&storage);
-            if drop_widget(&mut list, &id, x, y) && save_widgets(&storage, &list).is_ok() {
-                push_widgets(&w, &list);
-            }
-        });
-    }
-
-    // ----- Reset the fly animation once it has landed -----
-    {
-        let weak = window.as_weak();
-        window.on_dashboard_fly_widget(move || {
-            let weak = weak.clone();
-            std::thread::spawn(move || {
-                std::thread::sleep(std::time::Duration::from_millis(520));
-                let _ = weak.upgrade_in_event_loop(|w| w.set_dashboard_flying(false));
-            });
         });
     }
 

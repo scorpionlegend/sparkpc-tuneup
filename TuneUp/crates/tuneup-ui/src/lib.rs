@@ -18,6 +18,7 @@ mod privacy_ui;
 mod registry_ui;
 mod settings_ui;
 mod dashboard_ui;
+mod gallery_ui;
 
 pub use maintenance_ui::run_scheduled_maintenance;
 pub use settings_ui::install_pending_update;
@@ -234,6 +235,8 @@ fn refresh(window: &MainWindow) {
 /// Builds the main window and starts the first system reading.
 pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     let window = MainWindow::new()?;
+    // The Widget gallery is its own window; it stays hidden until opened.
+    let gallery = std::rc::Rc::new(GalleryWindow::new()?);
     let platform = Platform::current();
 
     window.set_nav_items(ModelRc::new(VecModel::from(nav_items())));
@@ -314,7 +317,14 @@ pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     let _ = battery_ui::init_battery(&window);
     let _ = registry_ui::init_registry(&window);
     let _ = settings_ui::init_settings(&window);
-    let _ = dashboard_ui::init_dashboard(&window);
+    let _ = dashboard_ui::init_dashboard(&window, &gallery);
+    let _ = gallery_ui::init_gallery(&gallery, &window);
+    // Development aid: `--gallery` opens the Widget gallery at startup so it
+    // can be captured without driving the UI. Not in release builds.
+    #[cfg(debug_assertions)]
+    if std::env::args().skip(1).any(|a| a == "--gallery") {
+        let _ = gallery.show();
+    }
     // Populate the Startup Manager list up front so its toggles are visible
     // as soon as the user opens that page.
     window.invoke_refresh_startup();

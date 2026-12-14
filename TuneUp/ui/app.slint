@@ -1,6 +1,6 @@
 import { Theme } from "styles/theme.slint";
 import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry } from "models.slint";
-import { Sidebar, BottomNav } from "components/navigation.slint";
+import { Sidebar, BottomNav, NavIcon } from "components/navigation.slint";
 import { DashboardScreen } from "screens/dashboard.slint";
 import { JunkCleanerScreen } from "screens/junk_cleaner.slint";
 import { PerformanceScreen } from "screens/performance.slint";
@@ -333,29 +333,19 @@ export component MainWindow inherits Window {
     in property <[SettingOption]> settings-language-options: [];
     in property <int> settings-undo-count: 0;
     // Dashboard widget customization. The Dashboard starts empty; widgets are
-    // added from the gallery opened with the + button.
+    // added from the gallery window opened with the + button.
     in-out property <[DashboardWidgetEntry]> dashboard-widgets: [];
-    in-out property <bool> dashboard-gallery-open: false;
-    in property <[DashboardWidgetInfo]> dashboard-widget-gallery: [];
     in-out property <string> dashboard-widget-action-id: "";
-    in-out property <int> dashboard-widget-move-delta: 0;
-    in-out property <int> dashboard-widget-size: 0;
     in-out property <length> dashboard-widget-cell-step: 0px;
-    in-out property <string> dashboard-gallery-query: "";
-    in-out property <string> dashboard-gallery-selected: "";
-    in property <[SettingOption]> dashboard-gallery-list: [];
-    in-out property <bool> dashboard-flying: false;
     // Free widget canvas: each widget has its own position on it.
     in property <length> dashboard-canvas-height: 600px;
     in-out property <length> dashboard-widget-drop-x: 0px;
     in-out property <length> dashboard-widget-drop-y: 0px;
-    callback dashboard-add-widget();
+    callback dashboard-open-gallery();
     callback dashboard-remove-widget();
-    callback dashboard-move-widget();
-    callback dashboard-set-widget-size();
-    callback dashboard-search-gallery();
-    callback dashboard-fly-widget();
     callback dashboard-drop-widget();
+    // Reloads the widget canvas from storage (after the gallery changes it).
+    callback refresh-widgets();
     // Dashboard Auto-clean widget state (schedule day/frequency mirrors the
     // Auto-Clean settings so both pages stay in sync).
     in property <bool> auto-clean-busy: false;
@@ -571,28 +561,14 @@ export component MainWindow inherits Window {
                     registry-count: root.registry-entries.length;
                     registry-searched: root.registry-searched;
                     widgets: root.dashboard-widgets;
-                    gallery-open: root.dashboard-gallery-open;
-                    gallery: root.dashboard-widget-gallery;
                     widget-action-id <=> root.dashboard-widget-action-id;
-                    widget-move-delta <=> root.dashboard-widget-move-delta;
-                    widget-size <=> root.dashboard-widget-size;
                     widget-cell-step <=> root.dashboard-widget-cell-step;
-                    gallery-query <=> root.dashboard-gallery-query;
-                    gallery-selected <=> root.dashboard-gallery-selected;
-                    gallery-list: root.dashboard-gallery-list;
-                    flying <=> root.dashboard-flying;
                     canvas-height: root.dashboard-canvas-height;
                     widget-drop-x <=> root.dashboard-widget-drop-x;
                     widget-drop-y <=> root.dashboard-widget-drop-y;
-                    fly-widget => { root.dashboard-fly-widget(); }
-                    add-widget => { root.dashboard-add-widget(); }
                     remove-widget => { root.dashboard-remove-widget(); }
-                    move-widget => { root.dashboard-move-widget(); }
-                    set-widget-size => { root.dashboard-set-widget-size(); }
-                    search-gallery => { root.dashboard-search-gallery(); }
                     drop-widget => { root.dashboard-drop-widget(); }
-                    open-gallery => { root.dashboard-gallery-open = true; }
-                    close-gallery => { root.dashboard-gallery-open = false; }
+                    open-gallery => { root.dashboard-open-gallery(); }
                     drivers-online-supported: root.drivers-online-supported;
                     drivers-searching: root.drivers-searching;
                     drivers-installing: root.drivers-installing;
@@ -947,5 +923,311 @@ export component MainWindow inherits Window {
             current <=> root.current-page;
         }
     }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Widget gallery window
+// ---------------------------------------------------------------------------
+
+// The Widget gallery as its own window: pick a widget on the left, choose a
+// size on the right, and it is placed on the Dashboard.
+
+// Compact pill used by the gallery controls.
+component MiniPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 26px;
+    width: mini-label.preferred-width + 20px;
+    border-radius: 13px;
+    background: root.active ? Theme.accent-soft : mini-ta.has-hover ? Theme.surface-raised : transparent;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    accessible-role: button;
+    accessible-label: root.label;
+    mini-label := Text {
+        text: root.label;
+        color: root.active ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-caption;
+        font-weight: 600;
+        width: 100%;
+        height: 100%;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    mini-ta := TouchArea { clicked => { root.clicked(); } }
+}
+
+// One size choice of the selected widget.
+component SizeTile inherits Rectangle {
+    in property <DashboardWidgetInfo> info;
+    callback place();
+    callback remove();
+
+    height: 150px;
+    horizontal-stretch: 1;
+    background: Theme.surface;
+    border-radius: Theme.radius-control;
+    border-width: info.added ? 2px : 1px;
+    border-color: info.added ? Theme.accent : Theme.border;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 6px;
+        // Picture preview of the widget shape.
+        Rectangle {
+            height: 66px;
+            background: Theme.bg;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.border;
+            VerticalLayout {
+                padding-left: info.size == 1 ? 10px : 30px;
+                padding-right: info.size == 1 ? 10px : 30px;
+                padding-top: 8px;
+                padding-bottom: 8px;
+                spacing: 4px;
+                HorizontalLayout {
+                    spacing: 6px;
+                    NavIcon {
+                        icon-id: info.icon;
+                        tint: info.added ? Theme.accent : Theme.text-muted;
+                    }
+                    Text {
+                        text: info.title;
+                        color: Theme.text;
+                        font-size: Theme.font-caption;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                }
+                Rectangle { height: 7px; border-radius: 4px; background: Theme.surface-raised; width: 80%; }
+                Rectangle { height: 7px; border-radius: 4px; background: Theme.surface-raised; width: 55%; }
+                HorizontalLayout {
+                    spacing: 5px;
+                    alignment: start;
+                    Rectangle { width: info.size == 1 ? 52px : 36px; height: 11px; border-radius: 6px; background: Theme.healthy; }
+                    if info.size == 1: Rectangle { width: 34px; height: 11px; border-radius: 6px; border-width: 1px; border-color: Theme.border; background: transparent; }
+                }
+            }
+        }
+        HorizontalLayout {
+            spacing: 6px;
+            VerticalLayout {
+                horizontal-stretch: 1;
+                spacing: 0px;
+                Text {
+                    text: info.size == 0 ? "Square" : info.size == 1 ? "Rectangle" : "Portrait";
+                    color: Theme.text;
+                    font-size: Theme.font-caption;
+                    font-weight: 600;
+                }
+                Text {
+                    text: info.added ? "Placed on your Dashboard" : info.present ? "Click to switch to this size" : "Click to place on your Dashboard";
+                    color: info.added ? Theme.accent : Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    overflow: elide;
+                }
+            }
+            if info.added: MiniPill {
+                label: "REMOVE";
+                clicked => { root.remove(); }
+            }
+        }
+    }
+    // Clicking a preview adds it, or switches to that size.
+    if !info.added: tile-btn := TouchArea { clicked => { root.place(); } }
+}
+
+export component GalleryWindow inherits Window {
+    title: "Widget gallery";
+    icon: @image-url("icons/app-icon.png");
+    no-frame: true;
+    min-width: 760px;
+    max-width: 760px;
+    min-height: 540px;
+    max-height: 540px;
+    preferred-width: 760px;
+    preferred-height: 540px;
+    background: transparent;
+    default-font-family: "Segoe UI";
+
+    in-out property <[SettingOption]> gallery-list;
+    in property <[DashboardWidgetInfo]> gallery;
+    in-out property <string> gallery-query: "";
+    in-out property <string> gallery-selected: "";
+    // One column plus its gap on the Dashboard, for placement.
+    in property <length> widget-cell-step: 0px;
+
+    callback search-gallery();
+    callback place-widget(id: string, size: int);
+    callback remove-widget(id: string);
+    callback done();
+
+    // Rounded window body like the main window.
+    Rectangle {
+        width: 100%;
+        height: 100%;
+        border-radius: 14px;
+        clip: true;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.border;
+
+        VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            // Title bar: drag anywhere on it, close with the x.
+            HorizontalLayout {
+                spacing: 8px;
+                WindowMoveArea {
+                    horizontal-stretch: 1;
+                    Text {
+                        text: "Widget gallery";
+                        color: Theme.text;
+                        font-size: Theme.font-heading;
+                        font-weight: 600;
+                        vertical-alignment: center;
+                    }
+                }
+                Rectangle {
+                    width: 28px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: close-ta.has-hover ? Theme.critical : transparent;
+                    Text {
+                        text: "×";
+                        color: close-ta.has-hover ? white : Theme.text-muted;
+                        font-size: 16px;
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    close-ta := TouchArea { clicked => { root.done(); } }
+                }
+            }
+
+            // Search field.
+            Rectangle {
+                height: 36px;
+                background: Theme.bg;
+                border-radius: Theme.radius-control;
+                border-width: 1px;
+                border-color: Theme.border;
+                search-input := TextInput {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text <=> root.gallery-query;
+                    color: Theme.text;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                    edited => { root.search-gallery(); }
+                    accepted => { root.search-gallery(); }
+                }
+                if root.gallery-query == "": Text {
+                    x: 12px;
+                    height: parent.height;
+                    text: "Search widgets";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-body;
+                    vertical-alignment: center;
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 16px;
+                vertical-stretch: 1;
+
+                // The widget list.
+                VerticalLayout {
+                    width: 190px;
+                    vertical-stretch: 1;
+                    spacing: 2px;
+                    Rectangle {
+                        vertical-stretch: 1;
+                        property <length> list-view: widget-list.preferred-height;
+                        property <bool> scrollable: list-view > flick-list.height;
+                        property <length> thumb-h: scrollable ? max(24px, flick-list.height / list-view * flick-list.height) : 0px;
+                        property <float> list-ratio: scrollable ? flick-list.content-y / (list-view - flick-list.height) : 0;
+                        flick-list := Flickable {
+                            vertical-stretch: 1;
+                            content-height: widget-list.preferred-height;
+                            widget-list := VerticalLayout {
+                                spacing: 2px;
+                                for item in root.gallery-list: Rectangle {
+                                    height: 30px;
+                                    border-radius: Theme.radius-control;
+                                    background: item.active ? Theme.accent-soft : item-ta.has-hover ? Theme.surface-raised : transparent;
+                                    Text {
+                                        text: item.label;
+                                        color: item.active ? Theme.text : Theme.text-muted;
+                                        font-size: Theme.font-body;
+                                        x: 10px;
+                                        width: parent.width - 20px;
+                                        height: parent.height;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                    item-ta := TouchArea {
+                                        clicked => {
+                                            root.gallery-selected = item.key;
+                                            root.search-gallery();
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        // Scroll indicator for the widget list.
+                        Rectangle {
+                            x: parent.width - 6px;
+                            y: list-ratio * (parent.height - thumb-h);
+                            width: 4px;
+                            height: thumb-h;
+                            border-radius: 2px;
+                            background: Theme.text-faint;
+                            opacity: 0.7;
+                            visible: scrollable;
+                        }
+                    }
+                    if root.gallery-list.length == 0: Text {
+                        text: "No widgets match.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        wrap: word-wrap;
+                    }
+                }
+
+                // The selected widget's size choices.
+                GridLayout {
+                    horizontal-stretch: 1;
+                    spacing: 10px;
+                    for info in root.gallery: SizeTile {
+                        row: info.row;
+                        col: info.col;
+                        info: info;
+                        place => { root.place-widget(info.id, info.size); }
+                        remove => { root.remove-widget(info.id); }
+                    }
+                }
+            }
+
+            HorizontalLayout {
+                spacing: 8px;
+                Text {
+                    text: "Pick a size to place a widget on your Dashboard.";
+                    color: Theme.text-faint;
+                    font-size: Theme.font-caption;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                }
+            }
+        }
     }
 }
