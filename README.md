@@ -78,6 +78,12 @@ check with a health score.
 - **Auto-Clean** with your own preferences, plus settings for the browser cleaner, shredder,
   and update mode.
 
+### Make it yours
+
+- **Customizable Dashboard** &mdash; the Dashboard starts empty: add widgets from the Widget
+  gallery, remove them, resize them (square or rectangle), reorder them, and drag them into a
+  new spot. Small widgets tile side by side; rectangles take the full row.
+
 ## Take a look
 
 | | |

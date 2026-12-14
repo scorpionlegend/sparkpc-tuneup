@@ -409,3 +409,32 @@ export struct SettingOption {
     label: string,
     active: bool,
 }
+
+// One entry in the Dashboard widget gallery.
+export struct DashboardWidgetInfo {
+    id: string,
+    title: string,
+    description: string,
+    icon: string,
+    // Whether this exact size variant is the one placed on the Dashboard.
+    added: bool,
+    // Whether the widget is on the Dashboard at all (in another size).
+    present: bool,
+    size: int,
+    // Tile placement in the gallery grid.
+    row: int,
+    col: int,
+}
+
+// One placed Dashboard widget.
+export struct DashboardWidgetEntry {
+    id: string,
+    size: int,
+    span: int,
+}
+
+// One row of the Dashboard widget zone: squares share a row, rectangles
+// take the whole row.
+export struct DashboardWidgetRow {
+    entries: [DashboardWidgetEntry],
+}

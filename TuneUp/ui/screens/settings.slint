@@ -142,37 +142,6 @@ component RadioRow inherits Rectangle {
     TouchArea { clicked => { root.chosen(); } }
 }
 
-// Two-segment Hide/Show control used by the Overview sections.
-component ShowHide inherits Rectangle {
-    in property <bool> expanded: true;
-    callback toggled();
-
-    width: 116px;
-    height: 30px;
-    border-radius: 15px;
-    background: Theme.surface-raised;
-    accessible-role: button;
-    accessible-label: root.expanded ? "Hide section items" : "Show section items";
-
-    HorizontalLayout {
-        padding: 2px;
-        spacing: 0px;
-        Rectangle {
-            horizontal-stretch: 1;
-            border-radius: 13px;
-            background: !root.expanded ? Theme.text-faint : transparent;
-            Text { text: "Hide"; color: !root.expanded ? white : Theme.text-muted; font-size: Theme.font-caption; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
-        }
-        Rectangle {
-            horizontal-stretch: 1;
-            border-radius: 13px;
-            background: root.expanded ? Theme.healthy : transparent;
-            Text { text: "Show"; color: root.expanded ? black : Theme.text-muted; font-size: Theme.font-caption; font-weight: 600; horizontal-alignment: center; vertical-alignment: center; }
-        }
-    }
-    TouchArea { clicked => { root.toggled(); } }
-}
-
 // Sub-tab pill in the settings header.
 component TabPill inherits Rectangle {
     in property <string> label;
@@ -207,11 +176,6 @@ export component SettingsScreen inherits Rectangle {
     in property <[SettingCheck]> general-rows;
     in property <[SettingOption]> language-options;
     in property <int> undo-count: 0;
-    // --- Overview ---
-    in property <[SettingCheck]> overview-quick;
-    in property <[SettingCheck]> overview-programs;
-    in property <[SettingCheck]> overview-processes;
-    in property <[SettingCheck]> overview-disks;
     // --- Auto-Clean ---
     in property <[SettingCheck]> auto-clean-rows;
     in property <[SettingCheck]> auto-clean-browsers;
@@ -246,11 +210,6 @@ export component SettingsScreen inherits Rectangle {
     in-out property <string> allowlist-input: "";
     in-out property <string> allowlist-site: "";
     in-out property <string> tab: "general";
-    // Overview section disclosure (UI-only state, like AVG's Hide/Show).
-    property <bool> show-quick: true;
-    property <bool> show-programs: true;
-    property <bool> show-processes: true;
-    property <bool> show-disks: true;
 
     callback toggle-check();
     callback choose-option();
@@ -358,98 +317,13 @@ export component SettingsScreen inherits Rectangle {
             // ===== Overview =====
             if root.tab == "overview": VerticalLayout {
                 spacing: Theme.space-m;
-                Text {
-                    text: "Choose what appears on your Dashboard (the overview page), and which tools it highlights.";
-                    color: Theme.text-muted;
-                    font-size: Theme.font-body;
-                    wrap: word-wrap;
-                }
                 Card {
-                    heading: "QUICK CLEAN";
-                    HorizontalLayout {
-                        spacing: Theme.space-m;
-                        Text {
-                            text: "Free up space and keep your PC running fast.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-body;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                        }
-                        ShowHide { expanded: root.show-quick; toggled => { root.show-quick = !root.show-quick; } }
-                    }
-                    if root.show-quick: VerticalLayout {
-                        for row in root.overview-quick: CheckRow {
-                            title: row.title;
-                            detail: row.detail;
-                            checked: row.checked;
-                            toggled => { root.toggle-key = row.key; root.toggle-check(); }
-                        }
-                    }
-                }
-                Card {
-                    heading: "MANAGE PROGRAMS";
-                    HorizontalLayout {
-                        spacing: Theme.space-m;
-                        Text {
-                            text: "Suggestions about the programs installed on your PC.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-body;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                        }
-                        ShowHide { expanded: root.show-programs; toggled => { root.show-programs = !root.show-programs; } }
-                    }
-                    if root.show-programs: VerticalLayout {
-                        for row in root.overview-programs: CheckRow {
-                            title: row.title;
-                            detail: row.detail;
-                            checked: row.checked;
-                            toggled => { root.toggle-key = row.key; root.toggle-check(); }
-                        }
-                    }
-                }
-                Card {
-                    heading: "PROCESSES";
-                    HorizontalLayout {
-                        spacing: Theme.space-m;
-                        Text {
-                            text: "Recommendations for programs running in the background or at startup.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-body;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                        }
-                        ShowHide { expanded: root.show-processes; toggled => { root.show-processes = !root.show-processes; } }
-                    }
-                    if root.show-processes: VerticalLayout {
-                        for row in root.overview-processes: CheckRow {
-                            title: row.title;
-                            detail: row.detail;
-                            checked: row.checked;
-                            toggled => { root.toggle-key = row.key; root.toggle-check(); }
-                        }
-                    }
-                }
-                Card {
-                    heading: "OPTIMIZE DISKS";
-                    HorizontalLayout {
-                        spacing: Theme.space-m;
-                        Text {
-                            text: "See how to care for your drives so storage runs at peak speed.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-body;
-                            wrap: word-wrap;
-                            horizontal-stretch: 1;
-                        }
-                        ShowHide { expanded: root.show-disks; toggled => { root.show-disks = !root.show-disks; } }
-                    }
-                    if root.show-disks: VerticalLayout {
-                        for row in root.overview-disks: CheckRow {
-                            title: row.title;
-                            detail: row.detail;
-                            checked: row.checked;
-                            toggled => { root.toggle-key = row.key; root.toggle-check(); }
-                        }
+                    heading: "DASHBOARD";
+                    Text {
+                        text: "Your Dashboard starts empty and is yours to arrange. Click the + button on the Dashboard to open the Widget gallery, where you can add, remove and reorder widgets.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        wrap: word-wrap;
                     }
                 }
             }

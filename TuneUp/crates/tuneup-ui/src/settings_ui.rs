@@ -118,56 +118,6 @@ const BROWSER_CHECKS: &[CheckSpec] = &[
     },
 ];
 
-const OVERVIEW_QUICK: &[CheckSpec] = &[
-    CheckSpec {
-        key: "overview_quick_auto_clean",
-        title: "Auto-clean",
-        detail: "Turn automatic cleaning on or off and set its schedule.",
-        default: "1",
-    },
-    CheckSpec {
-        key: "overview_quick_junk",
-        title: "Junk cleaner",
-        detail: "Free up your storage space.",
-        default: "1",
-    },
-    CheckSpec {
-        key: "overview_quick_privacy",
-        title: "Browser cleaner",
-        detail: "History, cookies, sessions and cache you choose to clear.",
-        default: "1",
-    },
-];
-
-const OVERVIEW_PROGRAMS: &[CheckSpec] = &[
-    CheckSpec {
-        key: "overview_programs_software",
-        title: "Software updater",
-        detail: "Update installed programs, or uninstall ones you no longer need.",
-        default: "1",
-    },
-    CheckSpec {
-        key: "overview_programs_drivers",
-        title: "Driver updates",
-        detail: "Signed drivers from Windows Update, matched to your hardware.",
-        default: "1",
-    },
-];
-
-const OVERVIEW_PROCESSES: &[CheckSpec] = &[CheckSpec {
-    key: "overview_processes_startup",
-    title: "Startup manager",
-    detail: "Speed up sign-in by disabling apps you don't need at startup.",
-    default: "1",
-}];
-
-const OVERVIEW_DISKS: &[CheckSpec] = &[CheckSpec {
-    key: "overview_disks_registry",
-    title: "Registry cleaner",
-    detail: "Remove broken registry references, with a .reg backup first.",
-    default: "1",
-}];
-
 const SHREDDER_CHECKS: &[CheckSpec] = &[CheckSpec {
     key: "shredder_enabled",
     title: "Shred files before deleting them",
@@ -285,10 +235,6 @@ const SHRED_ALGORITHM_OPTIONS: &[OptionSpec] = &[
 fn check_spec(key: &str) -> Option<&'static CheckSpec> {
     GENERAL_CHECKS
         .iter()
-        .chain(OVERVIEW_QUICK)
-        .chain(OVERVIEW_PROGRAMS)
-        .chain(OVERVIEW_PROCESSES)
-        .chain(OVERVIEW_DISKS)
         .chain(AUTO_CLEAN_CHECKS)
         .chain(BROWSER_CHECKS)
         .chain(SHREDDER_CHECKS)
@@ -349,18 +295,6 @@ fn apply_state(w: &MainWindow, storage: Option<&Storage>) {
     let Some(s) = storage else { return };    w.set_settings_general_rows(check_model(s, GENERAL_CHECKS));
     w.set_settings_language_options(option_model(s, LANGUAGE_OPTIONS));
     w.set_settings_undo_count(s.recent_actions(10_000).map_or(0, |v| v.len() as i32));
-    w.set_settings_overview_quick(check_model(s, OVERVIEW_QUICK));
-    w.set_settings_overview_programs(check_model(s, OVERVIEW_PROGRAMS));
-    w.set_settings_overview_processes(check_model(s, OVERVIEW_PROCESSES));
-    w.set_settings_overview_disks(check_model(s, OVERVIEW_DISKS));
-    // Overview settings drive which quick actions the Dashboard shows.
-    w.set_dashboard_show_junk(read(s, "overview_quick_junk", "1") == "1");
-    w.set_dashboard_show_privacy(read(s, "overview_quick_privacy", "1") == "1");
-    w.set_dashboard_show_software(read(s, "overview_programs_software", "1") == "1");
-    w.set_dashboard_show_drivers(read(s, "overview_programs_drivers", "1") == "1");
-    w.set_dashboard_show_startup(read(s, "overview_processes_startup", "1") == "1");
-    w.set_dashboard_show_registry(read(s, "overview_disks_registry", "1") == "1");
-    w.set_dashboard_show_auto_clean(read(s, "overview_quick_auto_clean", "1") == "1");
     w.set_settings_auto_clean_rows(check_model(s, AUTO_CLEAN_CHECKS));
     w.set_settings_auto_clean_browsers(check_model(s, BROWSER_CHECKS));
     w.set_settings_frequency_options(option_model(s, FREQUENCY_OPTIONS));
@@ -714,10 +648,6 @@ mod tests {
     fn every_check_key_has_a_default() {
         for spec in GENERAL_CHECKS
             .iter()
-            .chain(OVERVIEW_QUICK)
-            .chain(OVERVIEW_PROGRAMS)
-            .chain(OVERVIEW_PROCESSES)
-            .chain(OVERVIEW_DISKS)
             .chain(AUTO_CLEAN_CHECKS)
             .chain(BROWSER_CHECKS)
             .chain(SHREDDER_CHECKS)

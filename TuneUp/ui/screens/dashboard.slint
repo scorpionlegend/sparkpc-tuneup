@@ -1,7 +1,7 @@
 import { Theme } from "../styles/theme.slint";
 import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
 import { NavIcon } from "../components/navigation.slint";
-import { DashboardData, Metric, HealthSummary, ScanData } from "../models.slint";
+import { DashboardData, Metric, HealthSummary, ScanData, DashboardWidgetInfo, DashboardWidgetEntry, DashboardWidgetRow, SettingOption } from "../models.slint";
 
 // One tool row inside the Quick clean card (AVG style).
 component QuickCleanRow inherits Rectangle {
@@ -61,6 +61,8 @@ component QuickCleanCard inherits Rectangle {
     in property <string> status;
     in property <bool> expanded: false;
     in property <bool> scanning: false;
+    // Square widgets show a trimmed-down version.
+    in property <bool> compact: false;
 
     callback clean-all();
     callback open-junk();
@@ -97,7 +99,7 @@ component QuickCleanCard inherits Rectangle {
             Text { text: "items to clean"; color: Theme.text; font-size: 24px; font-weight: 700; vertical-alignment: center; }
         }
 
-        Text {
+        if !root.compact: Text {
             text: "Free up space and keep your PC running fast in one click.";
             color: Theme.text-muted;
             font-size: Theme.font-body;
@@ -250,6 +252,33 @@ component PillButton inherits Rectangle {
     pb := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
 }
 
+// Compact pill used by the Widget gallery controls.
+component MiniPill inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    callback clicked();
+
+    height: 28px;
+    width: mini-label.preferred-width + 24px;
+    border-radius: 14px;
+    background: root.active ? Theme.accent-soft : mini-ta.has-hover ? Theme.surface-raised : transparent;
+    border-width: 1px;
+    border-color: root.active ? Theme.accent : Theme.border;
+    accessible-role: button;
+    accessible-label: root.label;
+    mini-label := Text {
+        text: root.label;
+        color: root.active ? Theme.text : Theme.text-muted;
+        font-size: Theme.font-caption;
+        font-weight: 600;
+        width: 100%;
+        height: 100%;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    mini-ta := TouchArea { clicked => { root.clicked(); } }
+}
+
 // AVG-style action widget: header, a headline with the detected amount in
 // the warning colour, a description, and buttons that act right here on the
 // dashboard (they do not navigate to the tool's page).
@@ -265,6 +294,8 @@ component ActionWidget inherits Rectangle {
     in property <string> primary-label;
     in property <string> secondary-label;
     in property <bool> primary-enabled: true;
+    // Square widgets show a trimmed-down version.
+    in property <bool> compact: false;
     callback primary();
     callback secondary();
 
@@ -310,7 +341,7 @@ component ActionWidget inherits Rectangle {
             }
         }
 
-        Text {
+        if !root.compact: Text {
             text: root.description;
             color: Theme.text-muted;
             font-size: Theme.font-body;
@@ -356,6 +387,8 @@ component AutoCleanWidget inherits Rectangle {
     in-out property <int> frequency: 0;   // 0 = weekly, 1 = daily
     in-out property <int> day-index: 6;   // 0 = Mon ... 6 = Sun
     property <bool> customizing: false;
+    // Square widgets show a trimmed-down version.
+    in property <bool> compact: false;
     property <[string]> frequency-labels: ["Weekly", "Daily"];
     property <[string]> day-labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
     callback toggle();
@@ -391,7 +424,7 @@ component AutoCleanWidget inherits Rectangle {
             wrap: word-wrap;
         }
 
-        Text {
+        if !root.compact: Text {
             text: root.enabled
                 ? (root.frequency == 1
                     ? "Junk files are cleaned automatically every day at 03:00."
@@ -423,6 +456,7 @@ component AutoCleanWidget inherits Rectangle {
             PillButton {
                 label: root.enabled ? "TURN OFF" : "CUSTOMIZE SCHEDULE";
                 primary: false;
+                visible: !root.compact;
                 enabled: !root.busy;
                 clicked => {
                     if (root.enabled) { root.toggle(); }
@@ -498,6 +532,76 @@ component AutoCleanWidget inherits Rectangle {
     }
 }
 
+// Miniature of a widget for the gallery, in its square or wide shape.
+component WidgetPreview inherits Rectangle {
+    in property <string> widget-icon;
+    in property <string> widget-title;
+    in property <string> line;
+    in property <bool> active: false;
+    in property <bool> wide: false;
+    in property <bool> placed: false;
+
+    horizontal-stretch: 1;
+    height: 120px;
+    background: Theme.surface;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: root.placed ? Theme.accent : Theme.border;
+
+    VerticalLayout {
+        padding: 10px;
+        spacing: 5px;
+        HorizontalLayout {
+            spacing: 6px;
+            NavIcon {
+                icon-id: root.widget-icon;
+                tint: root.placed ? Theme.accent : Theme.text-muted;
+            }
+            Text {
+                text: root.widget-title;
+                color: Theme.text;
+                font-size: Theme.font-caption;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+        Text {
+            text: root.line;
+            color: root.active ? Theme.warning : Theme.text;
+            font-size: root.wide ? Theme.font-body : Theme.font-caption;
+            font-weight: 700;
+            wrap: word-wrap;
+            vertical-stretch: 1;
+        }
+        HorizontalLayout {
+            spacing: 5px;
+            alignment: start;
+            Rectangle {
+                width: root.wide ? 64px : 44px;
+                height: 12px;
+                border-radius: 6px;
+                background: Theme.healthy;
+            }
+            if root.wide: Rectangle {
+                width: 40px;
+                height: 12px;
+                border-radius: 6px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: transparent;
+            }
+        }
+        if root.wide: Rectangle {
+            height: 6px;
+            border-radius: 3px;
+            background: Theme.surface-raised;
+            width: 70%;
+        }
+    }
+}
+
 // One "take this step" card: icon, title, amount in accent-worthy style,
 // description, and Go / See-data buttons (both navigate to the tool).
 component ActionCard inherits Card {
@@ -559,231 +663,6 @@ component ActionCard inherits Card {
     }
 }
 
-component ActionList inherits VerticalLayout {
-    in property <string> junk-size;
-    in property <int> junk-files;
-    in property <int> drivers-count;
-    in property <bool> drivers-searched;
-    in property <bool> drivers-online-supported;
-    in property <bool> drivers-searching;
-    in property <bool> drivers-installing;
-    in property <string> drivers-status;
-    in property <string> drivers-note;
-    in property <int> privacy-count;
-    in property <int> software-count;
-    in property <bool> software-searched;
-    in property <bool> software-online-supported;
-    in property <bool> software-checking;
-    in property <bool> software-updating;
-    in property <string> software-status;
-    in property <string> software-note;
-    in property <int> startup-count;
-    in property <int> startup-disabled;
-    in property <int> registry-count;
-    in property <bool> registry-searched;
-    // Auto-clean widget state.
-    in property <bool> auto-clean-enabled;
-    in property <bool> auto-clean-busy;
-    in property <string> auto-clean-status;
-    in-out property <int> auto-clean-frequency: 0;
-    in-out property <int> auto-clean-day-index: 6;
-    // Overview settings: which quick-action cards are shown.
-    in property <bool> show-junk: true;
-    in property <bool> show-drivers: true;
-    in property <bool> show-privacy: true;
-    in property <bool> show-software: true;
-    in property <bool> show-startup: true;
-    in property <bool> show-registry: true;
-    in property <bool> show-auto-clean: true;
-
-    callback open-junk();
-    callback open-drivers();
-    callback open-privacy();
-    callback open-software();
-    callback open-startup();
-    callback open-registry();
-    callback check-software();
-    callback update-all-software();
-    callback check-drivers();
-    callback update-all-drivers();
-    callback auto-clean-toggle();
-    callback auto-clean-apply();
-
-    spacing: Theme.space-l;
-
-    if root.show-auto-clean: AutoCleanWidget {
-        enabled: root.auto-clean-enabled;
-        busy: root.auto-clean-busy;
-        status: root.auto-clean-status;
-        frequency <=> root.auto-clean-frequency;
-        day-index <=> root.auto-clean-day-index;
-        toggle => { root.auto-clean-toggle(); }
-        apply => { root.auto-clean-apply(); }
-    }
-
-    if root.show-software: ActionWidget {
-        icon-id: "software";
-        title: "Software Updater";
-        lead: !root.software-checking && !root.software-updating && root.software-searched && root.software-count > 0 ? root.software-count + (root.software-count == 1 ? " program" : " programs") : "";
-        rest: root.software-checking ? "Checking for updates…"
-            : root.software-updating ? "Updating programs…"
-            : root.software-searched ? (root.software-count > 0 ? "to update" : "All programs are up to date")
-            : root.software-online-supported ? "Check for program updates" : "Program updates aren't available on this system";
-        lead-active: root.software-searched && root.software-count > 0 && !root.software-checking && !root.software-updating;
-        description: "Update programs to get new features and fixes.";
-        status: root.software-status;
-        note: root.software-note;
-        primary-label: root.software-count > 0 ? (root.software-updating ? "UPDATING…" : "UPDATE ALL") : root.software-searched ? "CHECK AGAIN" : "CHECK NOW";
-        primary-enabled: root.software-online-supported && !root.software-checking && !root.software-updating;
-        secondary-label: "SEE PROGRAMS";
-        primary => {
-            if (root.software-count > 0) { root.update-all-software(); }
-            else { root.check-software(); }
-        }
-        secondary => { root.open-software(); }
-    }
-
-    if root.show-drivers: ActionWidget {
-        icon-id: "drivers";
-        title: "Driver Updater";
-        lead: !root.drivers-searching && !root.drivers-installing && root.drivers-searched && root.drivers-count > 0 ? root.drivers-count + (root.drivers-count == 1 ? " driver update" : " driver updates") : "";
-        rest: root.drivers-searching ? "Searching Windows Update…"
-            : root.drivers-installing ? "Installing driver updates…"
-            : root.drivers-searched ? (root.drivers-count > 0 ? "available" : "Drivers are up to date")
-            : root.drivers-online-supported ? "Check for driver updates" : "Online driver updates need Windows Update";
-        lead-active: root.drivers-searched && root.drivers-count > 0 && !root.drivers-searching && !root.drivers-installing;
-        description: "Signed drivers matched to your hardware.";
-        status: root.drivers-status;
-        note: root.drivers-note;
-        primary-label: root.drivers-count > 0 ? (root.drivers-installing ? "UPDATING…" : "UPDATE ALL") : root.drivers-searched ? "CHECK AGAIN" : "CHECK NOW";
-        primary-enabled: root.drivers-online-supported && !root.drivers-searching && !root.drivers-installing;
-        secondary-label: "SEE DRIVERS";
-        primary => {
-            if (root.drivers-count > 0) { root.update-all-drivers(); }
-            else { root.check-drivers(); }
-        }
-        secondary => { root.open-drivers(); }
-    }
-
-    if root.show-junk: ActionCard {
-        icon-id: "junk-cleaner";
-        title: "Junk Cleaner";
-        amount: root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Open Junk Cleaner to scan";
-        amount-active: root.junk-files > 0;
-        description: "Free up your storage space.";
-        action-label: root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
-        go => { root.open-junk(); }
-    }
-    if root.show-privacy: ActionCard {
-        icon-id: "privacy";
-        title: "Privacy";
-        amount: root.privacy-count > 0 ? root.privacy-count + " trace item(s) found" : "No traces found";
-        amount-active: root.privacy-count > 0;
-        description: "Browser history, cookies, sessions and cache — you choose what to clear.";
-        action-label: root.privacy-count > 0 ? "REVIEW NOW" : "OPEN";
-        go => { root.open-privacy(); }
-    }
-    if root.show-startup: ActionCard {
-        icon-id: "startup-manager";
-        title: "Startup Manager";
-        amount: root.startup-count > 0 ? root.startup-disabled + " of " + root.startup-count + " startup entries disabled" : "No startup entries";
-        amount-active: root.startup-disabled > 0;
-        description: "Speed up sign-in by disabling apps you don’t need at startup.";
-        action-label: root.startup-disabled > 0 ? "REVIEW NOW" : "OPEN";
-        go => { root.open-startup(); }
-    }
-    if root.show-registry: ActionCard {
-        icon-id: "registry";
-        title: "Registry";
-        amount: root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken reference(s) found" : "Registry links look intact") : "Open Registry to scan";
-        amount-active: root.registry-count > 0;
-        description: "Remove broken registry references — with a .reg backup first.";
-        action-label: root.registry-count > 0 ? "REVIEW NOW" : "OPEN";
-        go => { root.open-registry(); }
-    }
-}
-
-component StatsRail inherits VerticalLayout {
-    in property <string> total-freed;
-    in property <int> total-files;
-    in property <int> scans-count;
-
-    callback open-maintenance();
-
-    spacing: Theme.space-l;
-
-    Card {
-        heading: "HELP CENTER";
-        Text {
-            text: "About SparkPC - Tuneup";
-            color: Theme.text;
-            font-size: Theme.font-body;
-            font-weight: 700;
-        }
-        Text {
-            text: "Every number on this page is measured on this device. Actions you take are recorded in the Maintenance log.";
-            color: Theme.text-muted;
-            font-size: Theme.font-caption;
-            wrap: word-wrap;
-        }
-        HorizontalLayout {
-            alignment: start;
-            Rectangle {
-                width: 104px;
-                height: 34px;
-                border-radius: Theme.radius-control;
-                background: log-btn.has-hover ? Theme.surface-raised : Theme.surface;
-                border-width: 1px;
-                border-color: Theme.border;
-                accessible-role: button;
-                accessible-label: "Open Maintenance action log";
-                Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; }
-                log-btn := TouchArea { clicked => { root.open-maintenance(); } }
-            }
-        }
-    }
-
-    Card {
-        heading: "STATISTICS";
-        Text {
-            text: "Here’s what SparkPC has done so far:";
-            color: Theme.text-muted;
-            font-size: Theme.font-caption;
-            wrap: word-wrap;
-        }
-        VerticalLayout {
-            spacing: 2px;
-            Text { text: root.total-freed; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
-            Text { text: "space regained (junk cleanup)"; color: Theme.text-faint; font-size: Theme.font-caption; }
-        }
-        VerticalLayout {
-            spacing: 2px;
-            Text { text: root.total-files; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
-            Text { text: "items removed"; color: Theme.text-faint; font-size: Theme.font-caption; }
-        }
-        VerticalLayout {
-            spacing: 2px;
-            Text { text: root.scans-count; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
-            Text { text: "health scans run"; color: Theme.text-faint; font-size: Theme.font-caption; }
-        }
-        HorizontalLayout {
-            alignment: start;
-            Rectangle {
-                width: 104px;
-                height: 34px;
-                border-radius: Theme.radius-control;
-                background: stats-btn.has-hover ? Theme.surface-raised : Theme.surface;
-                border-width: 1px;
-                border-color: Theme.border;
-                accessible-role: button;
-                accessible-label: "Open Maintenance statistics";
-                Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; }
-                stats-btn := TouchArea { clicked => { root.open-maintenance(); } }
-            }
-        }
-    }
-}
-
 export component DashboardScreen inherits Rectangle {
     in property <DashboardData> data;
     in property <bool> refreshing;
@@ -819,14 +698,25 @@ export component DashboardScreen inherits Rectangle {
     in property <string> auto-clean-status;
     in-out property <int> auto-clean-frequency: 0;
     in-out property <int> auto-clean-day-index: 6;
-    // Overview settings: which quick-action cards the dashboard shows.
-    in property <bool> show-junk: true;
-    in property <bool> show-drivers: true;
-    in property <bool> show-privacy: true;
-    in property <bool> show-software: true;
-    in property <bool> show-startup: true;
-    in property <bool> show-registry: true;
-    in property <bool> show-auto-clean: true;
+    // Widget customization: the Dashboard starts empty and is arranged from
+    // the gallery (opened with the + button).
+    in property <[DashboardWidgetRow]> widgets;
+    in property <bool> gallery-open;
+    in property <[DashboardWidgetInfo]> gallery;
+    in-out property <string> widget-action-id: "";
+    in-out property <int> widget-move-delta: 0;
+    in-out property <int> widget-size: 0;
+    in-out property <string> gallery-query: "";
+    in-out property <string> gallery-selected: "";
+    in property <[SettingOption]> gallery-list;
+    callback add-widget();
+    callback remove-widget();
+    callback move-widget();
+    callback set-widget-size();
+    callback search-gallery();
+    callback fly-widget();
+    callback open-gallery();
+    callback close-gallery();
 
     // Scan Center content is embedded in this overview page.
     in property <ScanData> scan;
@@ -857,7 +747,59 @@ export component DashboardScreen inherits Rectangle {
     callback auto-clean-toggle();
     callback auto-clean-apply();
 
-    Flickable {
+    // Widgets a drag would skip, based on the distance dragged.
+    function slots(dy: length, step: length) -> int {
+        if (dy >= step * 2.5) { return 3; }
+        if (dy >= step * 1.5) { return 2; }
+        if (dy >= step * 0.5) { return 1; }
+        if (dy <= step * -2.5) { return -3; }
+        if (dy <= step * -1.5) { return -2; }
+        if (dy <= step * -0.5) { return -1; }
+        return 0;
+    }
+
+    // One-line live summary shown in each gallery tile's preview.
+    function preview-line(id: string) -> string {
+        if (id == "quick-clean") { return root.junk-size + " · " + root.junk-files + " items"; }
+        if (id == "health") { return root.health.score >= 0 ? "Score " + root.health.score : "No scan yet"; }
+        if (id == "auto-clean") { return root.auto-clean-enabled ? "Scheduled" : "Not scheduled"; }
+        if (id == "software") { return root.software-searched ? (root.software-count > 0 ? root.software-count + " to update" : "Up to date") : "Not checked yet"; }
+        if (id == "drivers") { return root.drivers-searched ? (root.drivers-count > 0 ? root.drivers-count + " available" : "Up to date") : "Not checked yet"; }
+        if (id == "junk") { return root.junk-files > 0 ? root.junk-size + " to clean" : "Nothing found"; }
+        if (id == "privacy") { return root.privacy-count + " traces found"; }
+        if (id == "startup") { return root.startup-disabled + " of " + root.startup-count + " disabled"; }
+        if (id == "registry") { return root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken links" : "Looks intact") : "Not scanned"; }
+        if (id == "stats") { return root.stats-freed + " regained"; }
+        if (id == "help") { return "About SparkPC"; }
+        if (id == "processor") { return round(root.data.cpu-percent) + "% CPU"; }
+        if (id == "memory") { return round(root.data.memory-percent) + "% RAM"; }
+        if (id == "storage") { return root.data.disks.length + " volumes"; }
+        if (id == "battery") { return root.data.battery-kind == 0 ? round(root.data.battery-percent) + "%" : "No battery"; }
+        if (id == "system") { return "OS & device details"; }
+        return "";
+    }
+
+    // Whether a tile's preview line should stand out (something to act on).
+    function preview-active(id: string) -> bool {
+        if (id == "software") { return root.software-count > 0; }
+        if (id == "drivers") { return root.drivers-count > 0; }
+        if (id == "junk") { return root.junk-files > 0; }
+        if (id == "privacy") { return root.privacy-count > 0; }
+        if (id == "registry") { return root.registry-count > 0; }
+        return false;
+    }
+
+    // Fly-to-Dashboard animation: a ghost of the picked widget glides from
+    // its gallery tile to the top of the widget zone.
+    in-out property <bool> flying: false;
+    property <float> fly-progress: root.flying ? 1 : 0;
+    animate fly-progress { duration: 450ms; easing: ease-in-out; }
+    property <length> fly-from-x: 0px;
+    property <length> fly-from-y: 0px;
+    property <string> fly-title: "";
+    property <string> fly-icon: "dashboard";
+
+    flick := Flickable {
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding: Theme.space-l;
@@ -896,190 +838,577 @@ export component DashboardScreen inherits Rectangle {
                         text: root.refreshing ? "Refreshing…" : "Refresh";
                         color: root.refreshing ? Theme.text-faint : Theme.text;
                         font-size: Theme.font-body;
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
                     }
                     refresh-btn := TouchArea {
                         enabled: !root.refreshing;
                         clicked => { root.refresh(); }
                     }
                 }
+                // Apple-style entry point: + opens the Widget gallery.
+                Rectangle {
+                    width: 40px;
+                    height: 40px;
+                    border-radius: 20px;
+                    background: plus-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    accessible-role: button;
+                    accessible-label: "Open the Widget gallery";
+                    Text {
+                        text: "+";
+                        color: Theme.text;
+                        font-size: 22px;
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    plus-btn := TouchArea { clicked => { root.open-gallery(); } }
+                }
             }
 
-            // Live scan progress (results are summarized by the cards below).
+            // Widget gallery, macOS style: the widget list on the left, the
+            // size choices for the selected widget on the right. Picking a
+            // size places the widget and closes the gallery.
+            if root.gallery-open: Rectangle {
+                background: Theme.surface;
+                border-radius: Theme.radius-card;
+                border-width: 1px;
+                border-color: Theme.border;
+                VerticalLayout {
+                    padding: 16px;
+                    spacing: 10px;
+                    Text {
+                        text: "Widget gallery";
+                        color: Theme.text;
+                        font-size: Theme.font-heading;
+                        font-weight: 600;
+                    }
+                    // Search field.
+                    Rectangle {
+                        height: 36px;
+                        background: Theme.bg;
+                        border-radius: Theme.radius-control;
+                        border-width: 1px;
+                        border-color: Theme.border;
+                        search-input := TextInput {
+                            x: 12px;
+                            width: parent.width - 24px;
+                            height: parent.height;
+                            text <=> root.gallery-query;
+                            color: Theme.text;
+                            font-size: Theme.font-body;
+                            vertical-alignment: center;
+                            edited => { root.search-gallery(); }
+                            accepted => { root.search-gallery(); }
+                        }
+                        if root.gallery-query == "": Text {
+                            x: 12px;
+                            height: parent.height;
+                            text: "Search widgets";
+                            color: Theme.text-faint;
+                            font-size: Theme.font-body;
+                            vertical-alignment: center;
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 16px;
+                        alignment: start;
+                        // The widget list.
+                        VerticalLayout {
+                            width: 190px;
+                            spacing: 2px;
+                            for item in root.gallery-list: Rectangle {
+                                height: 30px;
+                                border-radius: Theme.radius-control;
+                                background: item.active ? Theme.accent-soft : item-ta.has-hover ? Theme.surface-raised : transparent;
+                                Text {
+                                    text: item.label;
+                                    color: item.active ? Theme.text : Theme.text-muted;
+                                    font-size: Theme.font-body;
+                                    x: 10px;
+                                    width: parent.width - 20px;
+                                    height: parent.height;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                item-ta := TouchArea {
+                                    clicked => {
+                                        root.gallery-selected = item.key;
+                                        root.search-gallery();
+                                    }
+                                }
+                            }
+                            if root.gallery-list.length == 0: Text {
+                                text: "No widgets match.";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                        }
+                        // Size choices for the selected widget.
+                        GridLayout {
+                            horizontal-stretch: 1;
+                            spacing: 10px;
+                            for info in root.gallery: Rectangle {
+                                row: info.row;
+                                col: info.col;
+                                height: 200px;
+                                horizontal-stretch: 1;
+                                background: Theme.bg;
+                                border-radius: Theme.radius-control;
+                                border-width: info.added ? 2px : 1px;
+                                border-color: info.added ? Theme.accent : Theme.border;
+                                tile-content := VerticalLayout {
+                                    padding: 10px;
+                                    spacing: 6px;
+                                    // Picture preview of the widget, in the
+                                    // shape it will have on the Dashboard.
+                                    Rectangle {
+                                        height: 122px;
+                                        VerticalLayout {
+                                            padding-left: info.size == 0 ? 90px : 0px;
+                                            padding-right: info.size == 0 ? 90px : 0px;
+                                            WidgetPreview {
+                                                widget-icon: info.icon;
+                                                widget-title: info.title;
+                                                line: preview-line(info.id);
+                                                active: preview-active(info.id);
+                                                wide: info.size == 1;
+                                                placed: info.added;
+                                            }
+                                        }
+                                    }
+                                    HorizontalLayout {
+                                        spacing: 6px;
+                                        VerticalLayout {
+                                            horizontal-stretch: 1;
+                                            spacing: 0px;
+                                            Text {
+                                                text: info.size == 0 ? "Square" : "Rectangle";
+                                                color: Theme.text;
+                                                font-size: Theme.font-caption;
+                                                font-weight: 600;
+                                            }
+                                            Text {
+                                                text: info.added ? "Placed on your Dashboard" : info.present ? "Click to switch to this size" : "Click to place on your Dashboard";
+                                                color: info.added ? Theme.accent : Theme.text-faint;
+                                                font-size: Theme.font-caption;
+                                                overflow: elide;
+                                            }
+                                        }
+                                        if info.added: MiniPill {
+                                            label: "REMOVE";
+                                            clicked => {
+                                                root.widget-action-id = info.id;
+                                                root.remove-widget();
+                                                root.close-gallery();
+                                            }
+                                        }
+                                    }
+                                }
+                                if !info.added: tile-btn := TouchArea {
+                                    clicked => {
+                                        // Capture where the tile is before the
+                                        // gallery closes and the layout shifts.
+                                        root.fly-from-x = tile-content.absolute-position.x
+                                            - flick.absolute-position.x
+                                            + (tile-content.width - 200px) / 2;
+                                        root.fly-from-y = tile-content.absolute-position.y
+                                            - flick.absolute-position.y;
+                                        root.fly-title = info.title;
+                                        root.fly-icon = info.icon;
+                                        root.flying = true;
+                                        root.fly-widget();
+                                        root.widget-action-id = info.id;
+                                        root.widget-size = info.size;
+                                        root.add-widget();
+                                        root.close-gallery();
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    HorizontalLayout {
+                        spacing: 8px;
+                        Text {
+                            text: "Pick a size to place a widget on your Dashboard.";
+                            color: Theme.text-faint;
+                            font-size: Theme.font-caption;
+                            vertical-alignment: center;
+                            horizontal-stretch: 1;
+                        }
+                        PillButton {
+                            label: "DONE";
+                            clicked => { root.close-gallery(); }
+                        }
+                    }
+                }
+            }
+
+            // Empty Dashboard: Apple-style placeholder with the + affordance.
+            if root.widgets.length == 0 && !root.gallery-open: Rectangle {
+                height: 180px;
+                border-radius: Theme.radius-card;
+                border-width: 2px;
+                border-color: Theme.border;
+                background: transparent;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 8px;
+                    Text {
+                        text: "+";
+                        color: Theme.text-muted;
+                        font-size: 42px;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Add widgets";
+                        color: Theme.text;
+                        font-size: Theme.font-heading;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                    }
+                    Text {
+                        text: "Build your Dashboard from the Widget gallery.";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        horizontal-alignment: center;
+                    }
+                }
+                empty-btn := TouchArea { clicked => { root.open-gallery(); } }
+            }
+
+            // The user's widget arrangement: a snapping widget zone. Widgets
+            // are packed into a two-column grid (one column when the window
+            // is narrow) and can be dragged to move them.
+            VerticalLayout {
+                spacing: Theme.space-l;
+                for row in root.widgets: HorizontalLayout {
+                    spacing: Theme.space-l;
+                    for entry in row.entries: Rectangle {
+                        horizontal-stretch: 1;
+                        // Equal columns: every cell asks for the full row,
+                        // so the row shrinks them all by the same amount.
+                        preferred-width: 100%;
+                        min-width: 0px;
+                        border-radius: Theme.radius-card;
+                        border-width: drag.dragging ? 2px : 0px;
+                        border-color: Theme.accent;
+
+                        // Drag layer: it sits behind the card, so presses on the
+                        // card's buttons reach the buttons while presses anywhere
+                        // else on the card move the widget (like a window).
+                        drag := TouchArea {
+                            enabled: entry.id != "";
+                            property <bool> dragging: false;
+                            property <length> drag-dy: 0px;
+                            property <int> drag-slots: 0;
+                            moved => {
+                                drag.drag-dy = drag.mouse-y - drag.pressed-y;
+                                drag.dragging = drag.drag-dy > 6px || drag.drag-dy < -6px;
+                                drag.drag-slots = slots(drag.drag-dy, drag.height + Theme.space-l);
+                            }
+                            changed pressed => {
+                                if (!drag.pressed && drag.dragging) {
+                                    drag.dragging = false;
+                                    if (drag.drag-slots != 0) {
+                                        root.widget-action-id = entry.id;
+                                        root.widget-move-delta = drag.drag-slots;
+                                        root.move-widget();
+                                    }
+                                    drag.drag-dy = 0px;
+                                    drag.drag-slots = 0;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                        min-width: 0px;
+                        if entry.id == "quick-clean": QuickCleanCard {
+                    compact: entry.size == 0;
+                            junk-size: root.junk-size;
+                            junk-files: root.junk-files;
+                            privacy-count: root.privacy-count;
+                            registry-count: root.registry-count;
+                            shortcuts-count: root.shortcuts-count;
+                            cleaning: root.cleaner-cleaning;
+                            progress: root.cleaner-progress;
+                            status: root.cleaner-status;
+                            expanded: root.review-expanded;
+                            scanning: root.scanning;
+                            clean-all => { root.clean-all(); }
+                            open-junk => { root.open-junk(); }
+                            open-privacy => { root.open-privacy(); }
+                            open-registry => { root.open-registry(); }
+                            open-shortcuts => { root.open-junk(); }
+                            toggle-expanded => { root.review-expanded = !root.review-expanded; }
+                            start-scan => { root.begin-scan(); }
+                            cancel-scan => { root.cancel-scan(); }
+                        }
+                        if entry.id == "health": Card {
+                            heading: "HEALTH SCORE";
+                            HorizontalLayout {
+                                spacing: Theme.space-m;
+                                Text {
+                                    text: root.health.score >= 0 ? root.health.score : "—";
+                                    color: root.health.score < 0 ? Theme.text-faint : root.health.band == 0 ? Theme.healthy : root.health.band == 1 ? Theme.warning : Theme.critical;
+                                    font-size: 40px;
+                                    font-weight: 700;
+                                }
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    horizontal-stretch: 1;
+                                    HorizontalLayout {
+                                        alignment: start;
+                                        Badge {
+                                            text: root.health.score < 0 ? "No scan yet" : root.health.band == 0 ? "Good" : root.health.band == 1 ? "Needs attention" : "Poor";
+                                            kind: root.health.score < 0 ? 0 : root.health.band == 0 ? 1 : root.health.band == 1 ? 2 : 3;
+                                        }
+                                    }
+                                    Text {
+                                        text: root.health.score < 0 ? "Run a scan to get a score. It is based only on measured findings." : "Last scan " + root.health.when + ". Every finding is listed so you can see exactly how it was calculated.";
+                                        color: Theme.text-muted;
+                                        font-size: Theme.font-caption;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                            }
+                        }
+                        if entry.id == "auto-clean": AutoCleanWidget {
+                    compact: entry.size == 0;
+                            enabled: root.auto-clean-enabled;
+                            busy: root.auto-clean-busy;
+                            status: root.auto-clean-status;
+                            frequency <=> root.auto-clean-frequency;
+                            day-index <=> root.auto-clean-day-index;
+                            toggle => { root.auto-clean-toggle(); }
+                            apply => { root.auto-clean-apply(); }
+                        }
+                        if entry.id == "software": ActionWidget {
+                    compact: entry.size == 0;
+                            icon-id: "software";
+                            title: "Software Updater";
+                            lead: !root.software-checking && !root.software-updating && root.software-searched && root.software-count > 0 ? root.software-count + (root.software-count == 1 ? " program" : " programs") : "";
+                            rest: root.software-checking ? "Checking for updates…"
+                                : root.software-updating ? "Updating programs…"
+                                : root.software-searched ? (root.software-count > 0 ? "to update" : "All programs are up to date")
+                                : root.software-online-supported ? "Check for program updates" : "Program updates aren't available on this system";
+                            lead-active: root.software-searched && root.software-count > 0 && !root.software-checking && !root.software-updating;
+                            description: "Update programs to get new features and fixes.";
+                            status: root.software-status;
+                            note: root.software-note;
+                            primary-label: root.software-count > 0 ? (root.software-updating ? "UPDATING…" : "UPDATE ALL") : root.software-searched ? "CHECK AGAIN" : "CHECK NOW";
+                            primary-enabled: root.software-online-supported && !root.software-checking && !root.software-updating;
+                            secondary-label: "SEE PROGRAMS";
+                            primary => {
+                                if (root.software-count > 0) { root.update-all-software(); }
+                                else { root.check-software(); }
+                            }
+                            secondary => { root.open-software(); }
+                        }
+                        if entry.id == "drivers": ActionWidget {
+                    compact: entry.size == 0;
+                            icon-id: "drivers";
+                            title: "Driver Updater";
+                            lead: !root.drivers-searching && !root.drivers-installing && root.drivers-searched && root.drivers-count > 0 ? root.drivers-count + (root.drivers-count == 1 ? " driver update" : " driver updates") : "";
+                            rest: root.drivers-searching ? "Searching Windows Update…"
+                                : root.drivers-installing ? "Installing driver updates…"
+                                : root.drivers-searched ? (root.drivers-count > 0 ? "available" : "Drivers are up to date")
+                                : root.drivers-online-supported ? "Check for driver updates" : "Online driver updates need Windows Update";
+                            lead-active: root.drivers-searched && root.drivers-count > 0 && !root.drivers-searching && !root.drivers-installing;
+                            description: "Signed drivers matched to your hardware.";
+                            status: root.drivers-status;
+                            note: root.drivers-note;
+                            primary-label: root.drivers-count > 0 ? (root.drivers-installing ? "UPDATING…" : "UPDATE ALL") : root.drivers-searched ? "CHECK AGAIN" : "CHECK NOW";
+                            primary-enabled: root.drivers-online-supported && !root.drivers-searching && !root.drivers-installing;
+                            secondary-label: "SEE DRIVERS";
+                            primary => {
+                                if (root.drivers-count > 0) { root.update-all-drivers(); }
+                                else { root.check-drivers(); }
+                            }
+                            secondary => { root.open-drivers(); }
+                        }
+                        if entry.id == "junk": ActionCard {
+                            icon-id: "junk-cleaner";
+                            title: "Junk Cleaner";
+                            amount: root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Open Junk Cleaner to scan";
+                            amount-active: root.junk-files > 0;
+                            description: "Free up your storage space.";
+                            action-label: root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
+                            go => { root.open-junk(); }
+                        }
+                        if entry.id == "privacy": ActionCard {
+                            icon-id: "privacy";
+                            title: "Privacy";
+                            amount: root.privacy-count > 0 ? root.privacy-count + " trace item(s) found" : "No traces found";
+                            amount-active: root.privacy-count > 0;
+                            description: "Browser history, cookies, sessions and cache — you choose what to clear.";
+                            action-label: root.privacy-count > 0 ? "REVIEW NOW" : "OPEN";
+                            go => { root.open-privacy(); }
+                        }
+                        if entry.id == "startup": ActionCard {
+                            icon-id: "startup-manager";
+                            title: "Startup Manager";
+                            amount: root.startup-count > 0 ? root.startup-disabled + " of " + root.startup-count + " startup entries disabled" : "No startup entries";
+                            amount-active: root.startup-disabled > 0;
+                            description: "Speed up sign-in by disabling apps you don’t need at startup.";
+                            action-label: root.startup-disabled > 0 ? "REVIEW NOW" : "OPEN";
+                            go => { root.open-startup(); }
+                        }
+                        if entry.id == "registry": ActionCard {
+                            icon-id: "registry";
+                            title: "Registry";
+                            amount: root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken reference(s) found" : "Registry links look intact") : "Open Registry to scan";
+                            amount-active: root.registry-count > 0;
+                            description: "Remove broken registry references — with a .reg backup first.";
+                            action-label: root.registry-count > 0 ? "REVIEW NOW" : "OPEN";
+                            go => { root.open-registry(); }
+                        }
+                        if entry.id == "stats": Card {
+                            heading: "STATISTICS";
+                            Text {
+                                text: "Here’s what SparkPC has done so far:";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: root.stats-freed; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+                                Text { text: "space regained (junk cleanup)"; color: Theme.text-faint; font-size: Theme.font-caption; }
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: root.stats-files; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+                                Text { text: "items removed"; color: Theme.text-faint; font-size: Theme.font-caption; }
+                            }
+                            VerticalLayout {
+                                spacing: 2px;
+                                Text { text: root.stats-scans; color: Theme.text; font-size: Theme.font-body; font-weight: 700; }
+                                Text { text: "health scans run"; color: Theme.text-faint; font-size: Theme.font-caption; }
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Rectangle {
+                                    width: 104px;
+                                    height: 34px;
+                                    border-radius: Theme.radius-control;
+                                    background: stats-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    accessible-role: button;
+                                    accessible-label: "Open Maintenance statistics";
+                                    Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center; }
+                                    stats-btn := TouchArea { clicked => { root.open-maintenance(); } }
+                                }
+                            }
+                        }
+                        if entry.id == "help": Card {
+                            heading: "HELP CENTER";
+                            Text {
+                                text: "About SparkPC - Tuneup";
+                                color: Theme.text;
+                                font-size: Theme.font-body;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: "Every number on this page is measured on this device. Actions you take are recorded in the Maintenance log.";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-caption;
+                                wrap: word-wrap;
+                            }
+                            HorizontalLayout {
+                                alignment: start;
+                                Rectangle {
+                                    width: 104px;
+                                    height: 34px;
+                                    border-radius: Theme.radius-control;
+                                    background: log-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                                    border-width: 1px;
+                                    border-color: Theme.border;
+                                    accessible-role: button;
+                                    accessible-label: "Open Maintenance action log";
+                                    Text { text: "SEE DATA"; color: Theme.text; font-size: Theme.font-caption; font-weight: 600; width: 100%; height: 100%; horizontal-alignment: center; vertical-alignment: center; }
+                                    log-btn := TouchArea { clicked => { root.open-maintenance(); } }
+                                }
+                            }
+                        }
+                        if entry.id == "processor": UsageCard {
+                            heading: "PROCESSOR";
+                            percent: root.data.cpu-percent;
+                            rows: root.data.cpu-rows;
+                        }
+                        if entry.id == "memory": UsageCard {
+                            heading: "MEMORY";
+                            percent: root.data.memory-percent;
+                            rows: root.data.memory-rows;
+                        }
+                        if entry.id == "storage": Card {
+                            heading: "STORAGE";
+                            if root.data.disks.length == 0: Text {
+                                text: "No volumes reported by this device.";
+                                color: Theme.text-muted;
+                                font-size: Theme.font-body;
+                            }
+                            for disk in root.data.disks: VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: Theme.space-s;
+                                    Text { text: disk.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; horizontal-stretch: 1; overflow: elide; }
+                                    Text { text: round(disk.percent) + "% used"; color: Theme.text-muted; font-size: Theme.font-caption; }
+                                }
+                                UsageBar { percent: disk.percent; }
+                                Text { text: disk.detail; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                            }
+                        }
+                        if entry.id == "battery": UsageCard {
+                            heading: "BATTERY";
+                            invert: true;
+                            percent: root.data.battery-kind == 0 ? root.data.battery-percent : -1;
+                            unavailable: root.data.battery-kind == 1 ? "No battery detected. This looks like a device that runs on mains power."
+                                : "Battery detection is not available on this platform yet.";
+                            rows: root.data.battery-rows;
+                        }
+                        if entry.id == "system": Card {
+                            heading: "SYSTEM";
+                            for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
+                        }
+                        }
+
+                        // Where the widget will land while dragging.
+                        if drag.dragging: Rectangle {
+                            x: parent.width - 64px;
+                            y: 8px;
+                            width: 56px;
+                            height: 22px;
+                            border-radius: 11px;
+                            background: Theme.accent;
+                            Text {
+                                text: drag.drag-slots == 0 ? "↕" : (drag.drag-slots > 0 ? "+" + drag.drag-slots : drag.drag-slots);
+                                color: white;
+                                font-size: Theme.font-caption;
+                                font-weight: 700;
+                                width: 100%;
+                                height: 100%;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Live scan progress (results are summarized by the widgets above).
             if root.scanning: Card {
                 heading: "SCANNING";
                 Text { text: root.scan-step; color: Theme.text; font-size: Theme.font-body; }
                 UsageBar { percent: root.scan-progress * 100; invert: true; }
-            }
-
-            // AVG-style Quick clean summary.
-            QuickCleanCard {
-                junk-size: root.junk-size;
-                junk-files: root.junk-files;
-                privacy-count: root.privacy-count;
-                registry-count: root.registry-count;
-                shortcuts-count: root.shortcuts-count;
-                cleaning: root.cleaner-cleaning;
-                progress: root.cleaner-progress;
-                status: root.cleaner-status;
-                expanded: root.review-expanded;
-                scanning: root.scanning;
-                clean-all => { root.clean-all(); }
-                open-junk => { root.open-junk(); }
-                open-privacy => { root.open-privacy(); }
-                open-registry => { root.open-registry(); }
-                open-shortcuts => { root.open-junk(); }
-                toggle-expanded => { root.review-expanded = !root.review-expanded; }
-                start-scan => { root.begin-scan(); }
-                cancel-scan => { root.cancel-scan(); }
-            }
-
-            Card {
-                heading: "HEALTH SCORE";
-                HorizontalLayout {
-                    spacing: Theme.space-m;
-                    Text {
-                        text: root.health.score >= 0 ? root.health.score : "—";
-                        color: root.health.score < 0 ? Theme.text-faint : root.health.band == 0 ? Theme.healthy : root.health.band == 1 ? Theme.warning : Theme.critical;
-                        font-size: 40px;
-                        font-weight: 700;
-                    }
-                    VerticalLayout {
-                        alignment: center;
-                        spacing: 6px;
-                        horizontal-stretch: 1;
-                        HorizontalLayout {
-                            alignment: start;
-                            Badge {
-                                text: root.health.score < 0 ? "No scan yet" : root.health.band == 0 ? "Good" : root.health.band == 1 ? "Needs attention" : "Poor";
-                                kind: root.health.score < 0 ? 0 : root.health.band == 0 ? 1 : root.health.band == 1 ? 2 : 3;
-                            }
-                        }
-                        Text {
-                            text: root.health.score < 0 ? "Run a scan in the Scan Center to get a score. It is based only on measured findings." : "Last scan " + root.health.when + ". Open the Scan Center to see exactly how it was calculated.";
-                            color: Theme.text-muted;
-                            font-size: Theme.font-caption;
-                            wrap: word-wrap;
-                        }
-                    }
-                }
-            }
-
-            if root.wide: HorizontalLayout {
-                spacing: Theme.space-l;
-                alignment: start;
-                ActionList {
-                    horizontal-stretch: 1;
-                    junk-size: root.junk-size;
-                    junk-files: root.junk-files;
-                    drivers-count: root.drivers-count;
-                    drivers-searched: root.drivers-searched;
-                    drivers-online-supported: root.drivers-online-supported;
-                    drivers-searching: root.drivers-searching;
-                    drivers-installing: root.drivers-installing;
-                    drivers-status: root.drivers-status;
-                    drivers-note: root.drivers-note;
-                    privacy-count: root.privacy-count;
-                    software-count: root.software-count;
-                    software-searched: root.software-searched;
-                    software-online-supported: root.software-online-supported;
-                    software-checking: root.software-checking;
-                    software-updating: root.software-updating;
-                    software-status: root.software-status;
-                    software-note: root.software-note;
-                    startup-count: root.startup-count;
-                    startup-disabled: root.startup-disabled;
-                    registry-count: root.registry-count;
-                    registry-searched: root.registry-searched;
-                    auto-clean-enabled: root.auto-clean-enabled;
-                    auto-clean-busy: root.auto-clean-busy;
-                    auto-clean-status: root.auto-clean-status;
-                    auto-clean-frequency <=> root.auto-clean-frequency;
-                    auto-clean-day-index <=> root.auto-clean-day-index;
-                    show-junk: root.show-junk;
-                    show-drivers: root.show-drivers;
-                    show-privacy: root.show-privacy;
-                    show-software: root.show-software;
-                    show-startup: root.show-startup;
-                    show-registry: root.show-registry;
-                    show-auto-clean: root.show-auto-clean;
-                    open-junk => { root.open-junk(); }
-                    open-drivers => { root.open-drivers(); }
-                    open-privacy => { root.open-privacy(); }
-                    open-software => { root.open-software(); }
-                    open-startup => { root.open-startup(); }
-                    open-registry => { root.open-registry(); }
-                    check-software => { root.check-software(); }
-                    update-all-software => { root.update-all-software(); }
-                    check-drivers => { root.check-drivers(); }
-                    update-all-drivers => { root.update-all-drivers(); }
-                    auto-clean-toggle => { root.auto-clean-toggle(); }
-                    auto-clean-apply => { root.auto-clean-apply(); }
-                }
-                StatsRail {
-                    width: 300px;
-                    total-freed: root.stats-freed;
-                    total-files: root.stats-files;
-                    scans-count: root.stats-scans;
-                    open-maintenance => { root.open-maintenance(); }
-                }
-            }
-
-            if !root.wide: VerticalLayout {
-                spacing: Theme.space-l;
-                alignment: start;
-                ActionList {
-                    junk-size: root.junk-size;
-                    junk-files: root.junk-files;
-                    drivers-count: root.drivers-count;
-                    drivers-searched: root.drivers-searched;
-                    drivers-online-supported: root.drivers-online-supported;
-                    drivers-searching: root.drivers-searching;
-                    drivers-installing: root.drivers-installing;
-                    drivers-status: root.drivers-status;
-                    drivers-note: root.drivers-note;
-                    privacy-count: root.privacy-count;
-                    software-count: root.software-count;
-                    software-searched: root.software-searched;
-                    software-online-supported: root.software-online-supported;
-                    software-checking: root.software-checking;
-                    software-updating: root.software-updating;
-                    software-status: root.software-status;
-                    software-note: root.software-note;
-                    startup-count: root.startup-count;
-                    startup-disabled: root.startup-disabled;
-                    registry-count: root.registry-count;
-                    registry-searched: root.registry-searched;
-                    auto-clean-enabled: root.auto-clean-enabled;
-                    auto-clean-busy: root.auto-clean-busy;
-                    auto-clean-status: root.auto-clean-status;
-                    auto-clean-frequency <=> root.auto-clean-frequency;
-                    auto-clean-day-index <=> root.auto-clean-day-index;
-                    show-junk: root.show-junk;
-                    show-drivers: root.show-drivers;
-                    show-privacy: root.show-privacy;
-                    show-software: root.show-software;
-                    show-startup: root.show-startup;
-                    show-registry: root.show-registry;
-                    show-auto-clean: root.show-auto-clean;
-                    open-junk => { root.open-junk(); }
-                    open-drivers => { root.open-drivers(); }
-                    open-privacy => { root.open-privacy(); }
-                    open-software => { root.open-software(); }
-                    open-startup => { root.open-startup(); }
-                    open-registry => { root.open-registry(); }
-                    check-software => { root.check-software(); }
-                    update-all-software => { root.update-all-software(); }
-                    check-drivers => { root.check-drivers(); }
-                    update-all-drivers => { root.update-all-drivers(); }
-                    auto-clean-toggle => { root.auto-clean-toggle(); }
-                    auto-clean-apply => { root.auto-clean-apply(); }
-                }
-                StatsRail {
-                    total-freed: root.stats-freed;
-                    total-files: root.stats-files;
-                    scans-count: root.stats-scans;
-                    open-maintenance => { root.open-maintenance(); }
-                }
             }
 
             if !root.data.loaded: Text {
@@ -1088,56 +1417,40 @@ export component DashboardScreen inherits Rectangle {
                 font-size: Theme.font-body;
             }
 
-            if root.data.loaded: GridLayout {
-                spacing: Theme.space-m;
+        }
+    }
 
-                UsageCard {
-                    row: 0; col: 0;
-                    heading: "PROCESSOR";
-                    percent: root.data.cpu-percent;
-                    rows: root.data.cpu-rows;
-                }
-                UsageCard {
-                    row: root.wide ? 0 : 1; col: root.wide ? 1 : 0;
-                    heading: "MEMORY";
-                    percent: root.data.memory-percent;
-                    rows: root.data.memory-rows;
-                }
-                Card {
-                    row: root.wide ? 1 : 2; col: 0;
-                    heading: "STORAGE";
-                    if root.data.disks.length == 0: Text {
-                        text: "No volumes reported by this device.";
-                        color: Theme.text-muted;
-                        font-size: Theme.font-body;
-                    }
-                    for disk in root.data.disks: VerticalLayout {
-                        spacing: 6px;
-                        HorizontalLayout {
-                            spacing: Theme.space-s;
-                            Text { text: disk.title; color: Theme.text; font-size: Theme.font-body; font-weight: 600; horizontal-stretch: 1; overflow: elide; }
-                            Text { text: round(disk.percent) + "% used"; color: Theme.text-muted; font-size: Theme.font-caption; }
-                        }
-                        UsageBar { percent: disk.percent; }
-                        Text { text: disk.detail; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
-                    }
-                }
-                UsageCard {
-                    row: root.wide ? 1 : 3; col: root.wide ? 1 : 0;
-                    heading: "BATTERY";
-                    invert: true;
-                    percent: root.data.battery-kind == 0 ? root.data.battery-percent : -1;
-                    unavailable: root.data.battery-kind == 1 ? "No battery detected. This looks like a device that runs on mains power."
-                        : "Battery detection is not available on this platform yet.";
-                    rows: root.data.battery-rows;
-                }
-                Card {
-                    row: root.wide ? 2 : 4; col: 0;
-                    colspan: root.wide ? 2 : 1;
-                    heading: "SYSTEM";
-                    for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
+    // Ghost of the picked widget, gliding from its gallery tile into the
+    // Dashboard. It fades out as it lands; the widget itself is added
+    // immediately.
+    Rectangle {
+        width: 200px;
+        height: 64px;
+        x: root.fly-from-x + ((root.width - 200px) / 2 - root.fly-from-x) * root.fly-progress;
+        y: root.fly-from-y + (64px - root.fly-from-y) * root.fly-progress;
+        opacity: root.flying ? 1 - root.fly-progress : 0;
+        border-radius: 10px;
+        background: Theme.surface;
+        border-width: 1px;
+        border-color: Theme.accent;
+        VerticalLayout {
+            padding: 8px;
+            spacing: 4px;
+            HorizontalLayout {
+                spacing: 6px;
+                NavIcon { icon-id: root.fly-icon; tint: Theme.accent; }
+                Text {
+                    text: root.fly-title;
+                    color: Theme.text;
+                    font-size: Theme.font-caption;
+                    font-weight: 700;
+                    vertical-alignment: center;
+                    horizontal-stretch: 1;
+                    overflow: elide;
                 }
             }
+            Rectangle { height: 6px; border-radius: 3px; background: Theme.surface-raised; width: 70%; }
+            Rectangle { height: 6px; border-radius: 3px; background: Theme.surface-raised; width: 45%; }
         }
     }
 }

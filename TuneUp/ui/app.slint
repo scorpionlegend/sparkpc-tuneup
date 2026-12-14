@@ -1,5 +1,5 @@
 import { Theme } from "styles/theme.slint";
-import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption } from "models.slint";
+import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry, DashboardWidgetRow } from "models.slint";
 import { Sidebar, BottomNav } from "components/navigation.slint";
 import { DashboardScreen } from "screens/dashboard.slint";
 import { JunkCleanerScreen } from "screens/junk_cleaner.slint";
@@ -18,7 +18,7 @@ import { RegistryScreen } from "screens/registry.slint";
 import { SettingsScreen } from "screens/settings.slint";
 import { ModuleScreen } from "screens/module.slint";
 
-export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption }
+export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry, DashboardWidgetRow }
 
 // Sub-tab strip shown at the top of a sidebar hub (e.g. Clean junk).
 component HubTabs inherits Rectangle {
@@ -68,12 +68,12 @@ export component MainWindow inherits Window {
     no-frame: true;
     // Fixed window size, like AVG TuneUp: the app is designed for this
     // canvas and the window cannot be resized.
-    min-width: 1180px;
-    max-width: 1180px;
-    min-height: 760px;
-    max-height: 760px;
-    preferred-width: 1180px;
-    preferred-height: 760px;
+    min-width: 1280px;
+    max-width: 1280px;
+    min-height: 720px;
+    max-height: 720px;
+    preferred-width: 1280px;
+    preferred-height: 720px;
     // Transparent so the rounded window shape below shows the desktop
     // through the corners, like AVG TuneUp.
     background: transparent;
@@ -332,18 +332,24 @@ export component MainWindow inherits Window {
     in property <[SettingCheck]> settings-general-rows: [];
     in property <[SettingOption]> settings-language-options: [];
     in property <int> settings-undo-count: 0;
-    in property <[SettingCheck]> settings-overview-quick: [];
-    in property <[SettingCheck]> settings-overview-programs: [];
-    in property <[SettingCheck]> settings-overview-processes: [];
-    in property <[SettingCheck]> settings-overview-disks: [];
-    // Overview settings: dashboard quick-action visibility.
-    in property <bool> dashboard-show-junk: true;
-    in property <bool> dashboard-show-drivers: true;
-    in property <bool> dashboard-show-privacy: true;
-    in property <bool> dashboard-show-software: true;
-    in property <bool> dashboard-show-startup: true;
-    in property <bool> dashboard-show-registry: true;
-    in property <bool> dashboard-show-auto-clean: true;
+    // Dashboard widget customization. The Dashboard starts empty; widgets are
+    // added from the gallery opened with the + button.
+    in-out property <[DashboardWidgetRow]> dashboard-widget-rows: [];
+    in-out property <bool> dashboard-gallery-open: false;
+    in property <[DashboardWidgetInfo]> dashboard-widget-gallery: [];
+    in-out property <string> dashboard-widget-action-id: "";
+    in-out property <int> dashboard-widget-move-delta: 0;
+    in-out property <int> dashboard-widget-size: 0;
+    in-out property <string> dashboard-gallery-query: "";
+    in-out property <string> dashboard-gallery-selected: "";
+    in property <[SettingOption]> dashboard-gallery-list: [];
+    in-out property <bool> dashboard-flying: false;
+    callback dashboard-add-widget();
+    callback dashboard-remove-widget();
+    callback dashboard-move-widget();
+    callback dashboard-set-widget-size();
+    callback dashboard-search-gallery();
+    callback dashboard-fly-widget();
     // Dashboard Auto-clean widget state (schedule day/frequency mirrors the
     // Auto-Clean settings so both pages stay in sync).
     in property <bool> auto-clean-busy: false;
@@ -553,13 +559,24 @@ export component MainWindow inherits Window {
                     stats-scans: root.maintenance-scans-count;
                     registry-count: root.registry-entries.length;
                     registry-searched: root.registry-searched;
-                    show-junk: root.dashboard-show-junk;
-                    show-drivers: root.dashboard-show-drivers;
-                    show-privacy: root.dashboard-show-privacy;
-                    show-software: root.dashboard-show-software;
-                    show-startup: root.dashboard-show-startup;
-                    show-registry: root.dashboard-show-registry;
-                    show-auto-clean: root.dashboard-show-auto-clean;
+                    widgets: root.dashboard-widget-rows;
+                    gallery-open: root.dashboard-gallery-open;
+                    gallery: root.dashboard-widget-gallery;
+                    widget-action-id <=> root.dashboard-widget-action-id;
+                    widget-move-delta <=> root.dashboard-widget-move-delta;
+                    widget-size <=> root.dashboard-widget-size;
+                    gallery-query <=> root.dashboard-gallery-query;
+                    gallery-selected <=> root.dashboard-gallery-selected;
+                    gallery-list: root.dashboard-gallery-list;
+                    flying <=> root.dashboard-flying;
+                    fly-widget => { root.dashboard-fly-widget(); }
+                    add-widget => { root.dashboard-add-widget(); }
+                    remove-widget => { root.dashboard-remove-widget(); }
+                    move-widget => { root.dashboard-move-widget(); }
+                    set-widget-size => { root.dashboard-set-widget-size(); }
+                    search-gallery => { root.dashboard-search-gallery(); }
+                    open-gallery => { root.dashboard-gallery-open = true; }
+                    close-gallery => { root.dashboard-gallery-open = false; }
                     drivers-online-supported: root.drivers-online-supported;
                     drivers-searching: root.drivers-searching;
                     drivers-installing: root.drivers-installing;
@@ -866,10 +883,6 @@ export component MainWindow inherits Window {
                     general-rows: root.settings-general-rows;
                     language-options: root.settings-language-options;
                     undo-count: root.settings-undo-count;
-                    overview-quick: root.settings-overview-quick;
-                    overview-programs: root.settings-overview-programs;
-                    overview-processes: root.settings-overview-processes;
-                    overview-disks: root.settings-overview-disks;
                     auto-clean-rows: root.settings-auto-clean-rows;
                     auto-clean-browsers: root.settings-auto-clean-browsers;
                     frequency-options: root.settings-frequency-options;

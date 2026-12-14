@@ -38,7 +38,7 @@ launching the app never opens a terminal window.
 
 ## Window and navigation
 
-- Fixed 1180x760 frameless window with custom minimize/close controls and a
+- Fixed 1280x720 frameless window with custom minimize/close controls and a
   hover-expand sidebar (icons only when collapsed).
 - Hubs: Dashboard, Clean junk, Manage programs, Optimize disks, Manage data,
   Driver updates, System, plus Settings pinned at the bottom.
