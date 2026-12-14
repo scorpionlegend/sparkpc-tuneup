@@ -61,7 +61,7 @@ pub fn resume_process(pid: u32) -> Result<String, String> {
 
 #[cfg(any(target_os = "linux", target_os = "macos"))]
 fn kill_signal(pid: u32, signal: &str) -> Result<String, String> {
-    let output = std::process::Command::new("kill")
+    let output = crate::hidden_command("kill")
         .args([signal, &pid.to_string()])
         .output()
         .map_err(|e| format!("Could not run kill: {e}"))?;
@@ -96,7 +96,7 @@ if ($r -ne 0) {{ exit 42 }}
 exit 0
 "#
     );
-    let output = std::process::Command::new("powershell")
+    let output = crate::hidden_command("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -142,7 +142,7 @@ mod tests {
     #[test]
     #[ignore = "live suspend/resume of a spawned sleeper process"]
     fn live_suspend_resume_round_trip() {
-        let mut child = std::process::Command::new("powershell")
+        let mut child = crate::hidden_command("powershell")
             .args(["-NoProfile", "-Command", "Start-Sleep -Seconds 60"])
             .spawn()
             .expect("spawn sleeper");

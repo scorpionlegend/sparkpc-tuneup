@@ -106,7 +106,7 @@ pub fn remove_schedule() -> Result<(), String> {
 }
 
 fn run_output(program: &str, args: &[&str]) -> Result<std::process::Output, String> {
-    std::process::Command::new(program)
+    crate::hidden_command(program)
         .args(args)
         .output()
         .map_err(|e| format!("Could not run {program}: {e}"))

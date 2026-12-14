@@ -18,6 +18,21 @@ pub mod software;
 pub mod startup;
 pub mod updater;
 
+/// Builds a child-process command that never shows a console/terminal
+/// window. The app is a GUI program, so console tools it shells out to
+/// (PowerShell, pnputil, reg, schtasks, ...) would otherwise flash a
+/// terminal window on screen — notably during the startup scan.
+pub fn hidden_command(program: impl AsRef<std::ffi::OsStr>) -> std::process::Command {
+    let mut command = std::process::Command::new(program);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW: do not allocate a console for the child.
+        command.creation_flags(0x0800_0000);
+    }
+    command
+}
+
 /// Per-user directory for app data (database, logs). Not created here.
 pub fn data_dir() -> Option<std::path::PathBuf> {
     use std::env::var_os;
@@ -147,6 +162,11 @@ mod tests {
         assert_eq!(format_duration(420), "7m");
         assert_eq!(format_duration(5 * 3600 + 12 * 60), "5h 12m");
         assert_eq!(format_duration(3 * 86_400 + 4 * 3600), "3d 4h");
+    }
+
+    #[test]
+    fn hidden_command_sets_program() {
+        assert_eq!(hidden_command("some-tool").get_program(), "some-tool");
     }
 
     #[test]

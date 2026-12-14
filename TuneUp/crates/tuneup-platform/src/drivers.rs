@@ -218,7 +218,7 @@ fn valid_update_id(id: &str) -> bool {
 
 #[cfg(target_os = "windows")]
 fn run_pnputil(args: &[&str]) -> Result<String, String> {
-    let output = std::process::Command::new("pnputil")
+    let output = crate::hidden_command("pnputil")
         .args(args)
         .output()
         .map_err(|e| format!("Could not run pnputil: {e}"))?;
@@ -277,7 +277,7 @@ ConvertTo-Json -InputObject @($out) -Compress
 
 #[cfg(target_os = "windows")]
 fn windows_search_updates() -> Result<Vec<DriverUpdateOffer>, String> {
-    let output = std::process::Command::new("powershell")
+    let output = crate::hidden_command("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",
@@ -361,7 +361,7 @@ fn windows_install_updates(updates: &[(String, i64)]) -> Result<String, String> 
         .map_err(|e| format!("Could not prepare the installer script: {e}"))?;
 
     let outer = build_elevated_command(&script_path);
-    let result = std::process::Command::new("powershell")
+    let result = crate::hidden_command("powershell")
         .args([
             "-NoProfile",
             "-NonInteractive",

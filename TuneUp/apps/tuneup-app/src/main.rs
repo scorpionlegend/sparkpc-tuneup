@@ -1,4 +1,6 @@
-#![cfg_attr(all(not(debug_assertions), target_os = "windows"), windows_subsystem = "windows")]
+// GUI subsystem in every build: launching the app must never allocate a
+// visible console/terminal window (debug builds included).
+#![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 use slint::ComponentHandle;
 

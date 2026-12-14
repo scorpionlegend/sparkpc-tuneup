@@ -185,13 +185,13 @@ fn install_platform(path: &Path) -> Result<(), String> {
         .map(|e| e.eq_ignore_ascii_case("msi"))
         .unwrap_or(false);
     let mut command = if is_msi {
-        let mut c = std::process::Command::new("msiexec");
+        let mut c = crate::hidden_command("msiexec");
         c.args(["/i", &path_str, "/qn", "/norestart"]);
         c
     } else {
         // NSIS: /S is silent. `start /B` detaches so the installer keeps
         // running after this process exits and releases the exe file.
-        let mut c = std::process::Command::new("cmd");
+        let mut c = crate::hidden_command("cmd");
         c.args(["/C", "start", "", "/B", &path_str, "/S"]);
         c
     };
@@ -205,7 +205,7 @@ fn install_platform(path: &Path) -> Result<(), String> {
 fn install_platform(path: &Path) -> Result<(), String> {
     // `open` launches Installer.app for .pkg or mounts the .dmg; the system
     // installer handles privileges and the final replacement.
-    std::process::Command::new("open")
+    crate::hidden_command("open")
         .arg(path)
         .spawn()
         .map(|_| ())
@@ -233,15 +233,15 @@ fn install_platform(path: &Path) -> Result<(), String> {
     }
     // Packages need root: use pkexec when available, otherwise show the file.
     let mut command = if name.ends_with(".deb") {
-        let mut c = std::process::Command::new("pkexec");
+        let mut c = crate::hidden_command("pkexec");
         c.args(["apt-get", "install", "-y", &name]);
         c
     } else if name.ends_with(".rpm") {
-        let mut c = std::process::Command::new("pkexec");
+        let mut c = crate::hidden_command("pkexec");
         c.args(["rpm", "-U", &name]);
         c
     } else {
-        let mut c = std::process::Command::new("xdg-open");
+        let mut c = crate::hidden_command("xdg-open");
         c.arg(&name);
         c
     };
