@@ -74,7 +74,9 @@ export component MainWindow inherits Window {
     max-height: 760px;
     preferred-width: 1180px;
     preferred-height: 760px;
-    background: Theme.bg;
+    // Transparent so the rounded window shape below shows the desktop
+    // through the corners, like AVG TuneUp.
+    background: transparent;
     default-font-family: "Segoe UI";
 
     in property <[NavItem]> nav-items;
@@ -396,9 +398,20 @@ export component MainWindow inherits Window {
     // for the dashboard's wide/narrow decision.
     property <length> sidebar-width: bottom-nav ? 0px : 76px;
 
-    VerticalLayout {
+    // Rounded window shape: everything is clipped to this panel so the
+    // frameless window has AVG-style rounded corners. The frame colour is
+    // the sidebar colour, so the content panel's rounded left corners are
+    // visible against it (like AVG TuneUp).
+    Rectangle {
         x: 0;
         y: 0;
+        width: 100%;
+        height: 100%;
+        border-radius: 12px;
+        clip: true;
+        background: Theme.surface;
+
+        VerticalLayout {
         width: 100%;
         height: 100%;
 
@@ -854,5 +867,6 @@ export component MainWindow inherits Window {
             items: root.nav-items;
             current <=> root.current-page;
         }
+    }
     }
 }
