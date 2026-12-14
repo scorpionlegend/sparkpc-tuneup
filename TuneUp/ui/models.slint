@@ -426,15 +426,11 @@ export struct DashboardWidgetInfo {
     col: int,
 }
 
-// One placed Dashboard widget.
+// One placed Dashboard widget, positioned freely on the Dashboard canvas.
 export struct DashboardWidgetEntry {
     id: string,
     size: int,
     span: int,
-}
-
-// One row of the Dashboard widget zone: squares share a row, rectangles
-// take the whole row.
-export struct DashboardWidgetRow {
-    entries: [DashboardWidgetEntry],
+    x: length,
+    y: length,
 }

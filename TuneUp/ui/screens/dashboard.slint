@@ -1,7 +1,7 @@
 import { Theme } from "../styles/theme.slint";
 import { Card, KeyValue, Badge, UsageBar } from "../components/card.slint";
 import { NavIcon } from "../components/navigation.slint";
-import { DashboardData, Metric, HealthSummary, ScanData, DashboardWidgetInfo, DashboardWidgetEntry, DashboardWidgetRow, SettingOption } from "../models.slint";
+import { DashboardData, Metric, HealthSummary, ScanData, DashboardWidgetInfo, DashboardWidgetEntry, SettingOption } from "../models.slint";
 
 // One tool row inside the Quick clean card (AVG style).
 component QuickCleanRow inherits Rectangle {
@@ -738,12 +738,16 @@ export component DashboardScreen inherits Rectangle {
     in-out property <int> auto-clean-day-index: 6;
     // Widget customization: the Dashboard starts empty and is arranged from
     // the gallery (opened with the + button).
-    in property <[DashboardWidgetRow]> widgets;
+    in property <[DashboardWidgetEntry]> widgets;
     in property <bool> gallery-open;
     in property <[DashboardWidgetInfo]> gallery;
     in-out property <string> widget-action-id: "";
     in-out property <int> widget-move-delta: 0;
     in-out property <int> widget-size: 0;
+    // Free canvas layout.
+    in property <length> canvas-height: 600px;
+    in-out property <length> widget-drop-x: 0px;
+    in-out property <length> widget-drop-y: 0px;
     in-out property <string> gallery-query: "";
     in-out property <string> gallery-selected: "";
     in property <[SettingOption]> gallery-list;
@@ -753,6 +757,7 @@ export component DashboardScreen inherits Rectangle {
     callback set-widget-size();
     callback search-gallery();
     callback fly-widget();
+    callback drop-widget();
     callback open-gallery();
     callback close-gallery();
 
@@ -789,17 +794,16 @@ export component DashboardScreen inherits Rectangle {
     property <bool> drag-ghost-visible: false;
     property <length> drag-ghost-x: 0px;
     property <length> drag-ghost-y: 0px;
-    property <int> drag-ghost-slots: 0;
 
-    // Widgets a drag would skip, based on the distance dragged.
-    function slots(dy: length, step: length) -> int {
-        if (dy >= step * 2.5) { return 3; }
-        if (dy >= step * 1.5) { return 2; }
-        if (dy >= step * 0.5) { return 1; }
-        if (dy <= step * -2.5) { return -3; }
-        if (dy <= step * -1.5) { return -2; }
-        if (dy <= step * -0.5) { return -1; }
-        return 0;
+    // Width of one widget column (three across, with the page padding and
+    // the spacing between cells).
+    property <length> cell-width: (root.width - 96px) / 3;
+
+    // Snap a widget x position to the nearest column.
+    function snap-column(value: length) -> length {
+        if (value < cell-width / 2) { return 0px; }
+        if (value < cell-width * 1.5 + Theme.space-l) { return cell-width + Theme.space-l; }
+        return (cell-width + Theme.space-l) * 2;
     }
 
     // Minimum card height per widget size: square = one cell, portrait =
@@ -1139,25 +1143,19 @@ export component DashboardScreen inherits Rectangle {
                 empty-btn := TouchArea { clicked => { root.open-gallery(); } }
             }
 
-            // The user's widget arrangement: a snapping widget zone. Widgets
-            // are packed into a two-column grid (one column when the window
-            // is narrow) and can be dragged to move them.
-            VerticalLayout {
+            // The widget zone: a free canvas. Drag a widget anywhere; on
+            // release it snaps to the nearest column.
+            Rectangle {
                 horizontal-stretch: 1;
-                spacing: Theme.space-l;
-                for row in root.widgets: HorizontalLayout {
-                    spacing: Theme.space-l;
-                    for entry in row.entries: Rectangle {
-                        // The row is root.width minus the page padding, and
-                        // the spacing splits it into three cells. Pin the
-                        // cell sizes so the content cannot skew them.
-                        property <length> cell-width: (root.width - 96px) / 3;
-                        horizontal-stretch: 1;
-                        min-width: root.wide ? (entry.size == 1 ? root.width - 48px : cell-width) : 0px;
-                        max-width: root.wide ? (entry.size == 1 ? root.width - 48px : cell-width) : 10000px;
-                        border-radius: Theme.radius-card;
-                        border-width: drag.dragging ? 2px : 0px;
-                        border-color: Theme.accent;
+                height: root.canvas-height;
+                for entry in root.widgets: Rectangle {
+                    x: entry.x;
+                    y: entry.y;
+                    width: entry.size == 1 ? root.width - 48px : root.cell-width;
+                    height: widget-content.preferred-height;
+                    border-radius: Theme.radius-card;
+                    border-width: drag.dragging ? 2px : 0px;
+                    border-color: Theme.accent;
 
                         // Drag layer: it sits behind the card, so presses on the
                         // card's buttons reach the buttons while presses anywhere
@@ -1165,34 +1163,29 @@ export component DashboardScreen inherits Rectangle {
                         drag := TouchArea {
                             enabled: entry.id != "";
                             property <bool> dragging: false;
-                            property <length> drag-dy: 0px;
-                            property <int> drag-slots: 0;
                             moved => {
-                                drag.drag-dy = drag.mouse-y - drag.pressed-y;
-                                drag.dragging = drag.drag-dy > 6px || drag.drag-dy < -6px;
-                                drag.drag-slots = slots(drag.drag-dy, drag.height + Theme.space-l);
-                                root.drag-ghost-x = drag.absolute-position.x + drag.mouse-x - flick.absolute-position.x - 90px;
-                                root.drag-ghost-y = drag.absolute-position.y + drag.mouse-y - flick.absolute-position.y - 28px;
-                                root.drag-ghost-slots = drag.drag-slots;
+                                drag.dragging = drag.mouse-x - drag.pressed-x > 6px
+                                    || drag.mouse-x - drag.pressed-x < -6px
+                                    || drag.mouse-y - drag.pressed-y > 6px
+                                    || drag.mouse-y - drag.pressed-y < -6px;
+                                // The ghost shows where the widget will land.
+                                root.drag-ghost-x = snap-column(entry.x + drag.mouse-x - drag.pressed-x);
+                                root.drag-ghost-y = max(0px, entry.y + drag.mouse-y - drag.pressed-y);
                                 root.drag-ghost-visible = drag.dragging;
                             }
                             changed pressed => {
                                 if (!drag.pressed && drag.dragging) {
                                     drag.dragging = false;
                                     root.drag-ghost-visible = false;
-                                    if (drag.drag-slots != 0) {
-                                        root.widget-action-id = entry.id;
-                                        root.widget-move-delta = drag.drag-slots;
-                                        root.move-widget();
-                                    }
-                                    drag.drag-dy = 0px;
-                                    drag.drag-slots = 0;
-                                    root.drag-ghost-slots = 0;
+                                    root.widget-action-id = entry.id;
+                                    root.widget-drop-x = root.drag-ghost-x;
+                                    root.widget-drop-y = root.drag-ghost-y;
+                                    root.drop-widget();
                                 }
                             }
                         }
 
-                        VerticalLayout {
+                        widget-content := VerticalLayout {
                         min-width: 0px;
                         if entry.id == "quick-clean": QuickCleanCard {
                             min-height: widget-min-height(entry.size);
@@ -1434,7 +1427,7 @@ export component DashboardScreen inherits Rectangle {
                             min-height: widget-min-height(entry.size);
                             heading: "MEMORY";
                             percent: root.data.memory-percent;
-                            rows: entry.size == 1 ? root.data.memory-rows : [];
+                            rows: root.data.memory-rows;
                         }
                         if entry.id == "storage": Card {
                             min-height: widget-min-height(entry.size);
@@ -1502,28 +1495,7 @@ export component DashboardScreen inherits Rectangle {
                                 }
                             }
                         }
-
-                        // Where the widget will land while dragging.
-                        if drag.dragging: Rectangle {
-                            x: parent.width - 64px;
-                            y: 8px;
-                            width: 56px;
-                            height: 22px;
-                            border-radius: 11px;
-                            background: Theme.accent;
-                            Text {
-                                text: drag.drag-slots == 0 ? "↕" : (drag.drag-slots > 0 ? "+" + drag.drag-slots : drag.drag-slots);
-                                color: white;
-                                font-size: Theme.font-caption;
-                                font-weight: 700;
-                                width: 100%;
-                                height: 100%;
-                                horizontal-alignment: center;
-                                vertical-alignment: center;
-                            }
-                        }
                     }
-                }
             }
 
             // Live scan progress (results are summarized by the widgets above).
@@ -1553,7 +1525,7 @@ export component DashboardScreen inherits Rectangle {
         border-width: 1px;
         border-color: Theme.accent;
         Text {
-            text: root.drag-ghost-slots == 0 ? "Move widget" : root.drag-ghost-slots > 0 ? "Move down " + root.drag-ghost-slots : "Move up " + (0 - root.drag-ghost-slots);
+            text: "Move widget";
             color: Theme.text;
             font-size: Theme.font-caption;
             font-weight: 700;

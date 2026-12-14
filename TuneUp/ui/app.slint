@@ -1,5 +1,5 @@
 import { Theme } from "styles/theme.slint";
-import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry, DashboardWidgetRow } from "models.slint";
+import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry } from "models.slint";
 import { Sidebar, BottomNav } from "components/navigation.slint";
 import { DashboardScreen } from "screens/dashboard.slint";
 import { JunkCleanerScreen } from "screens/junk_cleaner.slint";
@@ -18,7 +18,7 @@ import { RegistryScreen } from "screens/registry.slint";
 import { SettingsScreen } from "screens/settings.slint";
 import { ModuleScreen } from "screens/module.slint";
 
-export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry, DashboardWidgetRow }
+export { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry }
 
 // Sub-tab strip shown at the top of a sidebar hub (e.g. Clean junk).
 component HubTabs inherits Rectangle {
@@ -334,7 +334,7 @@ export component MainWindow inherits Window {
     in property <int> settings-undo-count: 0;
     // Dashboard widget customization. The Dashboard starts empty; widgets are
     // added from the gallery opened with the + button.
-    in-out property <[DashboardWidgetRow]> dashboard-widget-rows: [];
+    in-out property <[DashboardWidgetEntry]> dashboard-widgets: [];
     in-out property <bool> dashboard-gallery-open: false;
     in property <[DashboardWidgetInfo]> dashboard-widget-gallery: [];
     in-out property <string> dashboard-widget-action-id: "";
@@ -344,12 +344,17 @@ export component MainWindow inherits Window {
     in-out property <string> dashboard-gallery-selected: "";
     in property <[SettingOption]> dashboard-gallery-list: [];
     in-out property <bool> dashboard-flying: false;
+    // Free widget canvas: each widget has its own position on it.
+    in property <length> dashboard-canvas-height: 600px;
+    in-out property <length> dashboard-widget-drop-x: 0px;
+    in-out property <length> dashboard-widget-drop-y: 0px;
     callback dashboard-add-widget();
     callback dashboard-remove-widget();
     callback dashboard-move-widget();
     callback dashboard-set-widget-size();
     callback dashboard-search-gallery();
     callback dashboard-fly-widget();
+    callback dashboard-drop-widget();
     // Dashboard Auto-clean widget state (schedule day/frequency mirrors the
     // Auto-Clean settings so both pages stay in sync).
     in property <bool> auto-clean-busy: false;
@@ -564,7 +569,7 @@ export component MainWindow inherits Window {
                     stats-scans: root.maintenance-scans-count;
                     registry-count: root.registry-entries.length;
                     registry-searched: root.registry-searched;
-                    widgets: root.dashboard-widget-rows;
+                    widgets: root.dashboard-widgets;
                     gallery-open: root.dashboard-gallery-open;
                     gallery: root.dashboard-widget-gallery;
                     widget-action-id <=> root.dashboard-widget-action-id;
@@ -574,12 +579,16 @@ export component MainWindow inherits Window {
                     gallery-selected <=> root.dashboard-gallery-selected;
                     gallery-list: root.dashboard-gallery-list;
                     flying <=> root.dashboard-flying;
+                    canvas-height: root.dashboard-canvas-height;
+                    widget-drop-x <=> root.dashboard-widget-drop-x;
+                    widget-drop-y <=> root.dashboard-widget-drop-y;
                     fly-widget => { root.dashboard-fly-widget(); }
                     add-widget => { root.dashboard-add-widget(); }
                     remove-widget => { root.dashboard-remove-widget(); }
                     move-widget => { root.dashboard-move-widget(); }
                     set-widget-size => { root.dashboard-set-widget-size(); }
                     search-gallery => { root.dashboard-search-gallery(); }
+                    drop-widget => { root.dashboard-drop-widget(); }
                     open-gallery => { root.dashboard-gallery-open = true; }
                     close-gallery => { root.dashboard-gallery-open = false; }
                     drivers-online-supported: root.drivers-online-supported;
