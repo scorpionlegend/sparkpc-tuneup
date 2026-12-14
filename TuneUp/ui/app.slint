@@ -1,4 +1,5 @@
 import { Theme } from "styles/theme.slint";
+import { ScrollView } from "std-widgets.slint";
 import { NavItem, DashboardData, ScanData, HealthSummary, CleanCategoryItem, CleanFileItem, CleanResultData, PerfSnapshot, ProcessRow, HistoryPoint, StartupEntryRow, StartupToggleResult, CategoryBreakdownRow, LargeFileRow, OldFileRow, FolderUsageRow, DiskAnalysisResult, SoftwareRow, DriverDeviceRow, DriverUpdateRow, PrivacyRow, MaintenanceRow, DuplicateFileRow, DuplicateGroupRow, NetworkAdapterRow, NetworkCheckRow, CrashRow, BatteryRow, ProgramUpgradeRow, RegistryRow, ShortcutRow, SettingCheck, SettingOption, DashboardWidgetInfo, DashboardWidgetEntry } from "models.slint";
 import { Sidebar, BottomNav, NavIcon } from "components/navigation.slint";
 import { DashboardScreen } from "screens/dashboard.slint";
@@ -1079,6 +1080,8 @@ export component GalleryWindow inherits Window {
         border-color: Theme.border;
 
         VerticalLayout {
+            width: 100%;
+            height: 100%;
             padding: 16px;
             spacing: 10px;
 
@@ -1143,57 +1146,41 @@ export component GalleryWindow inherits Window {
 
             HorizontalLayout {
                 spacing: 16px;
-                vertical-stretch: 1;
+                // Fill the space between the search field and the footer.
+                height: parent.height - 140px;
 
                 // The widget list.
                 VerticalLayout {
                     width: 190px;
                     vertical-stretch: 1;
                     spacing: 2px;
-                    Rectangle {
+                    // The widget list scrolls when it is longer than the pane
+                    // (ScrollView draws the scrollbar).
+                    ScrollView {
                         vertical-stretch: 1;
-                        property <length> list-view: widget-list.preferred-height;
-                        property <bool> scrollable: list-view > flick-list.height;
-                        property <length> thumb-h: scrollable ? max(24px, flick-list.height / list-view * flick-list.height) : 0px;
-                        property <float> list-ratio: scrollable ? flick-list.content-y / (list-view - flick-list.height) : 0;
-                        flick-list := Flickable {
-                            vertical-stretch: 1;
-                            content-height: widget-list.preferred-height;
-                            widget-list := VerticalLayout {
-                                spacing: 2px;
-                                for item in root.gallery-list: Rectangle {
-                                    height: 30px;
-                                    border-radius: Theme.radius-control;
-                                    background: item.active ? Theme.accent-soft : item-ta.has-hover ? Theme.surface-raised : transparent;
-                                    Text {
-                                        text: item.label;
-                                        color: item.active ? Theme.text : Theme.text-muted;
-                                        font-size: Theme.font-body;
-                                        x: 10px;
-                                        width: parent.width - 20px;
-                                        height: parent.height;
-                                        vertical-alignment: center;
-                                        overflow: elide;
-                                    }
-                                    item-ta := TouchArea {
-                                        clicked => {
-                                            root.gallery-selected = item.key;
-                                            root.search-gallery();
-                                        }
+                        VerticalLayout {
+                            spacing: 2px;
+                            for item in root.gallery-list: Rectangle {
+                                height: 30px;
+                                border-radius: Theme.radius-control;
+                                background: item.active ? Theme.accent-soft : item-ta.has-hover ? Theme.surface-raised : transparent;
+                                Text {
+                                    text: item.label;
+                                    color: item.active ? Theme.text : Theme.text-muted;
+                                    font-size: Theme.font-body;
+                                    x: 10px;
+                                    width: parent.width - 20px;
+                                    height: parent.height;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                item-ta := TouchArea {
+                                    clicked => {
+                                        root.gallery-selected = item.key;
+                                        root.search-gallery();
                                     }
                                 }
                             }
-                        }
-                        // Scroll indicator for the widget list.
-                        Rectangle {
-                            x: parent.width - 6px;
-                            y: list-ratio * (parent.height - thumb-h);
-                            width: 4px;
-                            height: thumb-h;
-                            border-radius: 2px;
-                            background: Theme.text-faint;
-                            opacity: 0.7;
-                            visible: scrollable;
                         }
                     }
                     if root.gallery-list.length == 0: Text {

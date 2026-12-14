@@ -323,6 +323,7 @@ pub fn create_main_window() -> Result<MainWindow, slint::PlatformError> {
     // can be captured without driving the UI. Not in release builds.
     #[cfg(debug_assertions)]
     if std::env::args().skip(1).any(|a| a == "--gallery") {
+        gallery_ui::refresh(&gallery);
         let _ = gallery.show();
     }
     // Populate the Startup Manager list up front so its toggles are visible
