@@ -837,6 +837,17 @@ export component DashboardScreen inherits Rectangle {
                                     drag.last-scroll = flick.content-y;
                                 }
                             }
+                            // While dragging, show a red indicator where the widget will snap
+                            // on release (column + row grid, like a mobile home screen).
+                            snap-indicator := Rectangle {
+                                visible: drag.dragging;
+                                x: snap-column(drag.pos-x);
+                                y: snap-row(drag.pos-y);
+                                width: cell-width;
+                                height: (root.width - 96px) / 3;
+                                border-radius: Theme.radius-card;
+                                background: rgba(255, 0, 0, 0.35);
+                            }
                             // Let the wheel scroll the canvas (also while the
                             // widget is lifted; the next move re-syncs it).
                             scroll-event(event) => {
