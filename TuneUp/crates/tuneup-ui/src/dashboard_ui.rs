@@ -139,23 +139,77 @@ pub(crate) fn serialize_widgets(list: &[PlacedWidget]) -> String {
         .join(",")
 }
 
-/// Add a widget at the left column, below everything already placed.
-pub(crate) fn add_widget(list: &mut Vec<PlacedWidget>, id: &str) -> bool {
+/// Add a widget in the nearest empty space where it fits.
+pub(crate) fn add_widget(list: &mut Vec<PlacedWidget>, id: &str, step: f32) -> bool {
     if !known(id) || list.iter().any(|w| w.id == id) {
         return false;
     }
-    let y = if list.is_empty() {
-        0.0
-    } else {
-        list.iter().map(|w| w.y).fold(0.0_f32, f32::max) + 420.0
-    };
+    let size = default_size(id);
+    let (x, y) = next_free_position(list, size, step);
     list.push(PlacedWidget {
         id: id.to_string(),
-        size: default_size(id),
-        x: 0.0,
+        size,
+        x,
         y,
     });
     true
+}
+
+const GRID_COLUMNS: i32 = 3;
+/// Horizontal gap between widget columns (matches the Slint spacing).
+const GRID_GAP: f32 = 24.0;
+
+fn widget_span(size: i32) -> i32 {
+    if size == SIZE_RECTANGLE {
+        GRID_COLUMNS
+    } else {
+        1
+    }
+}
+
+/// Conservative rendered height per widget size, used for placement and the
+/// canvas height.
+fn widget_height(size: i32) -> f32 {
+    match size {
+        SIZE_PORTRAIT => 640.0,
+        SIZE_RECTANGLE => 460.0,
+        _ => 360.0,
+    }
+}
+
+/// First free spot (top-left to bottom-right) where a widget of `size` fits
+/// without overlapping the ones already placed. `step` is one column plus the
+/// gap between columns, as measured by the UI.
+pub(crate) fn next_free_position(list: &[PlacedWidget], size: i32, step: f32) -> (f32, f32) {
+    if list.is_empty() {
+        return (0.0, 0.0);
+    }
+    if step <= 0.0 {
+        let y = list
+            .iter()
+            .map(|w| w.y + widget_height(w.size))
+            .fold(0.0_f32, f32::max);
+        return (0.0, y);
+    }
+    let span = widget_span(size);
+    let height = widget_height(size);
+    let mut y = 0.0_f32;
+    while y < 20_000.0 {
+        for col in 0..=(GRID_COLUMNS - span) {
+            let x = col as f32 * step;
+            let (x1, y1) = (x + span as f32 * step - GRID_GAP, y + height);
+            let free = list.iter().all(|w| {
+                let wx1 = w.x + widget_span(w.size) as f32 * step - GRID_GAP;
+                let wy1 = w.y + widget_height(w.size);
+                x1 <= w.x || x >= wx1 || y1 <= w.y || y >= wy1
+            });
+            if free {
+                return (x, y);
+            }
+        }
+        y += 20.0;
+    }
+    (0.0, y)
 }
 
 pub(crate) fn remove_widget(list: &mut Vec<PlacedWidget>, id: &str) -> bool {
@@ -401,7 +455,7 @@ pub fn init_dashboard(window: &MainWindow) {
                     entry.size = size;
                     true
                 }
-            } else if add_widget(&mut list, &id) {
+            } else if add_widget(&mut list, &id, w.get_dashboard_widget_cell_step()) {
                 if let Some(entry) = list.iter_mut().find(|w| w.id == id) {
                     entry.size = size;
                 }
@@ -649,15 +703,28 @@ mod tests {
     }
 
     #[test]
-    fn add_stacks_below_existing_widgets() {
+    fn add_fills_the_nearest_free_space() {
+        let step = 427.0;
         let mut list: Vec<PlacedWidget> = Vec::new();
-        assert!(add_widget(&mut list, "software"));
+        assert!(add_widget(&mut list, "junk", step));      // square at 0,0
+        assert_eq!((list[0].x, list[0].y), (0.0, 0.0));
+        assert!(add_widget(&mut list, "privacy", step));   // next to it
+        assert_eq!((list[1].x, list[1].y), (step, 0.0));
+        assert!(add_widget(&mut list, "registry", step));  // third column
+        assert_eq!((list[2].x, list[2].y), (step * 2.0, 0.0));
+        assert!(add_widget(&mut list, "software", step));  // rectangle: next row
+        assert_eq!((list[3].x, list[3].y), (0.0, 360.0));
+        assert!(!add_widget(&mut list, "junk", step));     // no duplicates
+        assert!(!add_widget(&mut list, "bogus", step));    // not in the catalog
+    }
+
+    #[test]
+    fn add_without_metrics_stacks_below() {
+        let mut list: Vec<PlacedWidget> = Vec::new();
+        assert!(add_widget(&mut list, "software", 0.0));
         let first_y = list[0].y;
-        assert!(add_widget(&mut list, "drivers"));
+        assert!(add_widget(&mut list, "drivers", 0.0));
         assert!(list[1].y > first_y);
-        assert!(!add_widget(&mut list, "software")); // no duplicates
-        assert!(!add_widget(&mut list, "bogus"));    // not in the catalog
-        assert_eq!(ids(&list), ["software", "drivers"]);
     }
 
     #[test]
@@ -729,8 +796,8 @@ mod tests {
         let (storage, dir) = temp_storage("widgets");
         assert!(load_widgets(&storage).is_empty());
         let mut list = load_widgets(&storage);
-        add_widget(&mut list, "quick-clean");
-        add_widget(&mut list, "junk");
+        add_widget(&mut list, "quick-clean", 0.0);
+        add_widget(&mut list, "junk", 0.0);
         set_widget_size(&mut list, "junk", SIZE_RECTANGLE);
         drop_widget(&mut list, "junk", 340.0, 96.0);
         save_widgets(&storage, &list).unwrap();

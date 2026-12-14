@@ -340,6 +340,7 @@ export component MainWindow inherits Window {
     in-out property <string> dashboard-widget-action-id: "";
     in-out property <int> dashboard-widget-move-delta: 0;
     in-out property <int> dashboard-widget-size: 0;
+    in-out property <length> dashboard-widget-cell-step: 0px;
     in-out property <string> dashboard-gallery-query: "";
     in-out property <string> dashboard-gallery-selected: "";
     in property <[SettingOption]> dashboard-gallery-list: [];
@@ -575,6 +576,7 @@ export component MainWindow inherits Window {
                     widget-action-id <=> root.dashboard-widget-action-id;
                     widget-move-delta <=> root.dashboard-widget-move-delta;
                     widget-size <=> root.dashboard-widget-size;
+                    widget-cell-step <=> root.dashboard-widget-cell-step;
                     gallery-query <=> root.dashboard-gallery-query;
                     gallery-selected <=> root.dashboard-gallery-selected;
                     gallery-list: root.dashboard-gallery-list;
