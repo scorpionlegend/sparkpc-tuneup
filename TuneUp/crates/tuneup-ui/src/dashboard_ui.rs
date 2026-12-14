@@ -17,9 +17,11 @@ use crate::{
 pub(crate) const DAY_KEYS: [&str; 7] = ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"];
 
 const WIDGETS_KEY: &str = "dashboard_widgets";
-/// Widget size ids: 0 = square (one grid column), 1 = rectangle (full row).
+/// Widget size ids: 0 = square (one grid column), 1 = rectangle (full row),
+/// 2 = portrait (one grid column, twice as tall).
 const SIZE_SQUARE: i32 = 0;
 const SIZE_RECTANGLE: i32 = 1;
+const SIZE_PORTRAIT: i32 = 2;
 
 pub(crate) struct WidgetSpec {
     pub id: &'static str,
@@ -184,6 +186,7 @@ pub(crate) fn parse_widgets(value: &str) -> Vec<(String, i32)> {
         }
         let size = match pieces.next().map(str::trim) {
             Some("r") => SIZE_RECTANGLE,
+            Some("p") => SIZE_PORTRAIT,
             Some("s") => SIZE_SQUARE,
             _ => default_size(id),
         };
@@ -194,7 +197,14 @@ pub(crate) fn parse_widgets(value: &str) -> Vec<(String, i32)> {
 
 pub(crate) fn serialize_widgets(list: &[(String, i32)]) -> String {
     list.iter()
-        .map(|(id, size)| format!("{id}:{}", if *size == SIZE_RECTANGLE { "r" } else { "s" }))
+        .map(|(id, size)| {
+            let tag = match *size {
+                SIZE_RECTANGLE => "r",
+                SIZE_PORTRAIT => "p",
+                _ => "s",
+            };
+            format!("{id}:{tag}")
+        })
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -321,7 +331,7 @@ fn push_gallery(w: &MainWindow, list: &[(String, i32)]) {
 
     // Right pane: the selected widget's size choices.
     let tiles: Vec<DashboardWidgetInfo> = match WIDGET_CATALOG.iter().find(|s| s.id == selected) {
-        Some(spec) => (0..2)
+        Some(spec) => (0..3)
             .map(|size| {
                 let present = list.iter().find(|(id, _)| id == spec.id);
                 DashboardWidgetInfo {
@@ -353,7 +363,7 @@ fn push_widgets(w: &MainWindow, list: &[(String, i32)]) {
                     DashboardWidgetEntry {
                         id: id.as_str().into(),
                         size: *size,
-                        span: if *size == SIZE_RECTANGLE { 2 } else { 1 },
+                        span: if *size == SIZE_RECTANGLE { 3 } else { 1 },
                     }
                 })
                 .collect();
@@ -685,8 +695,9 @@ mod tests {
 
     #[test]
     fn serialize_round_trips() {
-        let list = parse_widgets("health:s,auto-clean:r,stats:s");
+        let list = parse_widgets("health:s,auto-clean:r,stats:p");
         assert_eq!(parse_widgets(&serialize_widgets(&list)), list);
+        assert_eq!(list[2].1, SIZE_PORTRAIT);
         assert_eq!(serialize_widgets(&[]), "");
     }
 

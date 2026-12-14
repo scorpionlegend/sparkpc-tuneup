@@ -785,6 +785,12 @@ export component DashboardScreen inherits Rectangle {
     callback auto-clean-toggle();
     callback auto-clean-apply();
 
+    // Floating ghost that follows the pointer while a widget is dragged.
+    property <bool> drag-ghost-visible: false;
+    property <length> drag-ghost-x: 0px;
+    property <length> drag-ghost-y: 0px;
+    property <int> drag-ghost-slots: 0;
+
     // Widgets a drag would skip, based on the distance dragged.
     function slots(dy: length, step: length) -> int {
         if (dy >= step * 2.5) { return 3; }
@@ -794,6 +800,15 @@ export component DashboardScreen inherits Rectangle {
         if (dy <= step * -1.5) { return -2; }
         if (dy <= step * -0.5) { return -1; }
         return 0;
+    }
+
+    // Minimum card height per widget size: square = one cell, portrait =
+    // two cells (plus the gap between two stacked squares), rectangle =
+    // content height.
+    function widget-min-height(size: int) -> length {
+        if (size == 2) { return (root.width - 96px) / 3 * 2 + Theme.space-l; }
+        if (size == 0) { return (root.width - 96px) / 3; }
+        return 80px;
     }
 
     // One-line live summary shown in each gallery tile's preview.
@@ -1030,7 +1045,7 @@ export component DashboardScreen inherits Rectangle {
                                             horizontal-stretch: 1;
                                             spacing: 0px;
                                             Text {
-                                                text: info.size == 0 ? "Square" : "Rectangle";
+                                                text: info.size == 0 ? "Square" : info.size == 1 ? "Rectangle" : "Portrait";
                                                 color: Theme.text;
                                                 font-size: Theme.font-caption;
                                                 font-weight: 600;
@@ -1138,8 +1153,8 @@ export component DashboardScreen inherits Rectangle {
                         // cell sizes so the content cannot skew them.
                         property <length> cell-width: (root.width - 96px) / 3;
                         horizontal-stretch: 1;
-                        min-width: root.wide ? (entry.size == 0 ? cell-width : root.width - 48px) : 0px;
-                        max-width: root.wide ? (entry.size == 0 ? cell-width : root.width - 48px) : 10000px;
+                        min-width: root.wide ? (entry.size == 1 ? root.width - 48px : cell-width) : 0px;
+                        max-width: root.wide ? (entry.size == 1 ? root.width - 48px : cell-width) : 10000px;
                         border-radius: Theme.radius-card;
                         border-width: drag.dragging ? 2px : 0px;
                         border-color: Theme.accent;
@@ -1156,10 +1171,15 @@ export component DashboardScreen inherits Rectangle {
                                 drag.drag-dy = drag.mouse-y - drag.pressed-y;
                                 drag.dragging = drag.drag-dy > 6px || drag.drag-dy < -6px;
                                 drag.drag-slots = slots(drag.drag-dy, drag.height + Theme.space-l);
+                                root.drag-ghost-x = drag.absolute-position.x + drag.mouse-x - flick.absolute-position.x - 90px;
+                                root.drag-ghost-y = drag.absolute-position.y + drag.mouse-y - flick.absolute-position.y - 28px;
+                                root.drag-ghost-slots = drag.drag-slots;
+                                root.drag-ghost-visible = drag.dragging;
                             }
                             changed pressed => {
                                 if (!drag.pressed && drag.dragging) {
                                     drag.dragging = false;
+                                    root.drag-ghost-visible = false;
                                     if (drag.drag-slots != 0) {
                                         root.widget-action-id = entry.id;
                                         root.widget-move-delta = drag.drag-slots;
@@ -1167,6 +1187,7 @@ export component DashboardScreen inherits Rectangle {
                                     }
                                     drag.drag-dy = 0px;
                                     drag.drag-slots = 0;
+                                    root.drag-ghost-slots = 0;
                                 }
                             }
                         }
@@ -1174,7 +1195,8 @@ export component DashboardScreen inherits Rectangle {
                         VerticalLayout {
                         min-width: 0px;
                         if entry.id == "quick-clean": QuickCleanCard {
-                    compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                    compact: entry.size != 1;
                             junk-size: root.junk-size;
                             junk-files: root.junk-files;
                             privacy-count: root.privacy-count;
@@ -1195,7 +1217,7 @@ export component DashboardScreen inherits Rectangle {
                             cancel-scan => { root.cancel-scan(); }
                         }
                         if entry.id == "health": Card {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "HEALTH SCORE";
                             HorizontalLayout {
                                 spacing: Theme.space-m;
@@ -1226,7 +1248,8 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "auto-clean": AutoCleanWidget {
-                    compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                    compact: entry.size != 1;
                             enabled: root.auto-clean-enabled;
                             busy: root.auto-clean-busy;
                             status: root.auto-clean-status;
@@ -1236,7 +1259,8 @@ export component DashboardScreen inherits Rectangle {
                             apply => { root.auto-clean-apply(); }
                         }
                         if entry.id == "software": ActionWidget {
-                    compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                    compact: entry.size != 1;
                             icon-id: "software";
                             title: "Software Updater";
                             lead: !root.software-checking && !root.software-updating && root.software-searched && root.software-count > 0 ? root.software-count + (root.software-count == 1 ? " program" : " programs") : "";
@@ -1258,7 +1282,8 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-software(); }
                         }
                         if entry.id == "drivers": ActionWidget {
-                    compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                    compact: entry.size != 1;
                             icon-id: "drivers";
                             title: "Driver Updater";
                             lead: !root.drivers-searching && !root.drivers-installing && root.drivers-searched && root.drivers-count > 0 ? root.drivers-count + (root.drivers-count == 1 ? " driver update" : " driver updates") : "";
@@ -1280,8 +1305,8 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-drivers(); }
                         }
                         if entry.id == "junk": ActionCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
-                            compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                            compact: entry.size != 1;
                             icon-id: "junk-cleaner";
                             title: "Junk Cleaner";
                             amount: root.cleaner-cleaning ? "Cleaning…" : root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Nothing to clean yet";
@@ -1296,8 +1321,8 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "privacy": ActionCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
-                            compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                            compact: entry.size != 1;
                             icon-id: "privacy";
                             title: "Privacy";
                             amount: root.privacy-count > 0 ? root.privacy-count + " trace item(s) found" : "No traces found";
@@ -1307,8 +1332,8 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-privacy(); }
                         }
                         if entry.id == "startup": ActionCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
-                            compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                            compact: entry.size != 1;
                             icon-id: "startup-manager";
                             title: "Startup Manager";
                             amount: root.startup-count > 0 ? root.startup-disabled + " of " + root.startup-count + " startup entries disabled" : "No startup entries";
@@ -1318,8 +1343,8 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-startup(); }
                         }
                         if entry.id == "registry": ActionCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
-                            compact: entry.size == 0;
+                            min-height: widget-min-height(entry.size);
+                            compact: entry.size != 1;
                             icon-id: "registry";
                             title: "Registry";
                             amount: root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken reference(s) found" : "Registry links look intact") : "Open Registry to scan";
@@ -1329,7 +1354,7 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-registry(); }
                         }
                         if entry.id == "stats": Card {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "STATISTICS";
                             if entry.size == 1: Text {
                                 text: "Here’s what SparkPC has done so far:";
@@ -1369,7 +1394,7 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "help": Card {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "HELP CENTER";
                             Text {
                                 text: "About SparkPC - Tuneup";
@@ -1377,7 +1402,7 @@ export component DashboardScreen inherits Rectangle {
                                 font-size: Theme.font-body;
                                 font-weight: 700;
                             }
-                            if entry.size == 1: Text {
+                            Text {
                                 text: "Every number on this page is measured on this device. Actions you take are recorded in the Maintenance log.";
                                 color: Theme.text-muted;
                                 font-size: Theme.font-caption;
@@ -1400,19 +1425,19 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "processor": UsageCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "PROCESSOR";
                             percent: root.data.cpu-percent;
-                            rows: root.data.cpu-rows;
+                            rows: entry.size == 1 ? root.data.cpu-rows : [];
                         }
                         if entry.id == "memory": UsageCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "MEMORY";
                             percent: root.data.memory-percent;
-                            rows: root.data.memory-rows;
+                            rows: entry.size == 1 ? root.data.memory-rows : [];
                         }
                         if entry.id == "storage": Card {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "STORAGE";
                             if root.data.disks.length == 0: Text {
                                 text: "No volumes reported by this device.";
@@ -1431,16 +1456,16 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "battery": UsageCard {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "BATTERY";
                             invert: true;
                             percent: root.data.battery-kind == 0 ? root.data.battery-percent : -1;
                             unavailable: root.data.battery-kind == 1 ? "No battery detected. This looks like a device that runs on mains power."
                                 : "Battery detection is not available on this platform yet.";
-                            rows: root.data.battery-rows;
+                            rows: entry.size == 1 ? root.data.battery-rows : [];
                         }
                         if entry.id == "system": Card {
-                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
+                            min-height: widget-min-height(entry.size);
                             heading: "SYSTEM";
                             for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
                         }
@@ -1517,11 +1542,32 @@ export component DashboardScreen inherits Rectangle {
         }
     }
 
+    // Floating label that follows the pointer while a widget is dragged.
+    if root.drag-ghost-visible: Rectangle {
+        x: root.drag-ghost-x;
+        y: root.drag-ghost-y;
+        width: 180px;
+        height: 56px;
+        border-radius: 10px;
+        background: Theme.surface-raised;
+        border-width: 1px;
+        border-color: Theme.accent;
+        Text {
+            text: root.drag-ghost-slots == 0 ? "Move widget" : root.drag-ghost-slots > 0 ? "Move down " + root.drag-ghost-slots : "Move up " + (0 - root.drag-ghost-slots);
+            color: Theme.text;
+            font-size: Theme.font-caption;
+            font-weight: 700;
+            width: 100%;
+            height: 100%;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
     // Ghost of the picked widget, gliding from its gallery tile into the
     // Dashboard. It fades out as it lands; the widget itself is added
     // immediately.
-    Rectangle {
-        width: 200px;
+    Rectangle {        width: 200px;
         height: 64px;
         x: root.fly-from-x + ((root.width - 200px) / 2 - root.fly-from-x) * root.fly-progress;
         y: root.fly-from-y + (64px - root.fly-from-y) * root.fly-progress;
