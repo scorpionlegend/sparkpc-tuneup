@@ -414,10 +414,17 @@ export component MainWindow inherits Window {
                 current <=> root.current-page;
             }
 
+            // Content panel: rounded on the left so the sidebar appears to
+            // wrap around it (AVG TuneUp style). It shifts right as the
+            // sidebar expands because both share this row.
             Rectangle {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
                 height: 100%;
+                background: Theme.bg;
+                border-top-left-radius: 14px;
+                border-bottom-left-radius: 14px;
+                clip: true;
                 VerticalLayout {
                 // Custom title bar (the window has no OS decorations),
                 // blended with the page background like AVG TuneUp.
