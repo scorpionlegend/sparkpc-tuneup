@@ -239,22 +239,23 @@ pub(crate) fn set_widget_size(list: &mut [(String, i32)], id: &str, size: i32) -
     true
 }
 
-/// Split the ordered widgets into rows of at most two grid cells. Squares
+/// Split the ordered widgets into rows of at most three cells. Squares
 /// share a row when they fit; rectangles take the whole row. Returns the
 /// indices into `entries` for each row.
 pub(crate) fn pack_rows(entries: &[(String, i32)]) -> Vec<Vec<usize>> {
+    const CELLS: i32 = 3;
     let mut rows: Vec<Vec<usize>> = Vec::new();
     let mut current: Vec<usize> = Vec::new();
     let mut used = 0;
     for (index, (_, size)) in entries.iter().enumerate() {
-        let span = if *size == SIZE_RECTANGLE { 2 } else { 1 };
-        if used + span > 2 {
+        let span = if *size == SIZE_RECTANGLE { CELLS } else { 1 };
+        if used + span > CELLS {
             rows.push(std::mem::take(&mut current));
             used = 0;
         }
         current.push(index);
         used += span;
-        if used >= 2 {
+        if used >= CELLS {
             rows.push(std::mem::take(&mut current));
             used = 0;
         }
@@ -356,13 +357,17 @@ fn push_widgets(w: &MainWindow, list: &[(String, i32)]) {
                     }
                 })
                 .collect();
-            // A lone square keeps half the row: pad it with an empty cell.
-            if entries.len() == 1 && entries[0].span == 1 {
-                entries.push(DashboardWidgetEntry {
-                    id: "".into(),
-                    size: SIZE_SQUARE,
-                    span: 1,
-                });
+            // A row of squares is padded to three cells so the squares keep
+            // their share of the width. Rectangle rows need no padding (a
+            // rectangle already fills the row).
+            if entries.iter().all(|e| e.span == 1) {
+                for _ in indices.len()..3 {
+                    entries.push(DashboardWidgetEntry {
+                        id: "".into(),
+                        size: SIZE_SQUARE,
+                        span: 1,
+                    });
+                }
             }
             DashboardWidgetRow {
                 entries: ModelRc::new(VecModel::from(entries)),
@@ -720,9 +725,9 @@ mod tests {
     #[test]
     fn rows_place_squares_side_by_side() {
         let list = parse_widgets("quick-clean:r,junk:s,privacy:s,registry:s,software:r");
-        // rectangle alone, two squares share a row, the third square starts
-        // a new row, the next rectangle takes a full row.
-        assert_eq!(pack_rows(&list), vec![vec![0], vec![1, 2], vec![3], vec![4]]);
+        // rectangle alone, three squares share a row, the next rectangle
+        // takes a full row.
+        assert_eq!(pack_rows(&list), vec![vec![0], vec![1, 2, 3], vec![4]]);
     }
 
     #[test]

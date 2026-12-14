@@ -9,6 +9,7 @@ component QuickCleanRow inherits Rectangle {
     in property <string> title;
     in property <string> detail;
     in property <string> amount;
+    in property <bool> compact: false;
     callback see-data();
 
     height: 58px;
@@ -43,6 +44,7 @@ component QuickCleanRow inherits Rectangle {
             background: see-btn.has-hover ? Theme.surface-raised : transparent;
             accessible-role: button;
             accessible-label: "See data for " + root.title;
+            visible: !root.compact;
             Text { text: "SEE DATA"; color: Theme.text; font-size: 10px; font-weight: 700; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
             see-btn := TouchArea { clicked => { root.see-data(); } }
         }
@@ -93,10 +95,10 @@ component QuickCleanCard inherits Rectangle {
 
         HorizontalLayout {
             spacing: 6px;
-            Text { text: root.junk-size; color: Theme.warning; font-size: 24px; font-weight: 700; vertical-alignment: center; }
-            Text { text: "and"; color: Theme.text; font-size: 24px; font-weight: 700; vertical-alignment: center; }
-            Text { text: root.total-items; color: Theme.warning; font-size: 24px; font-weight: 700; vertical-alignment: center; }
-            Text { text: "items to clean"; color: Theme.text; font-size: 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.junk-size; color: Theme.warning; font-size: root.compact ? 18px : 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: "and"; color: Theme.text; font-size: root.compact ? 18px : 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: root.total-items; color: Theme.warning; font-size: root.compact ? 18px : 24px; font-weight: 700; vertical-alignment: center; }
+            Text { text: "items to clean"; color: Theme.text; font-size: root.compact ? 18px : 24px; font-weight: 700; vertical-alignment: center; }
         }
 
         if !root.compact: Text {
@@ -109,7 +111,7 @@ component QuickCleanCard inherits Rectangle {
             spacing: Theme.space-m;
             alignment: start;
             Rectangle {
-                width: 118px;
+                width: root.compact ? 100px : 118px;
                 height: 38px;
                 border-radius: 19px;
                 background: root.cleaning ? Theme.surface-raised : clean-btn.has-hover ? #4fd873 : Theme.healthy;
@@ -118,7 +120,7 @@ component QuickCleanCard inherits Rectangle {
                 Text { text: root.cleaning ? "CLEANING…" : "CLEAN ALL"; color: black; font-size: Theme.font-caption; font-weight: 700; width: parent.width; height: parent.height; horizontal-alignment: center; vertical-alignment: center; }
                 clean-btn := TouchArea { enabled: !root.cleaning; clicked => { root.clean-all(); } }
             }
-            Rectangle {
+            if !root.compact: Rectangle {
                 width: 132px;
                 height: 38px;
                 background: review-btn.has-hover ? Theme.surface-raised : transparent;
@@ -133,7 +135,7 @@ component QuickCleanCard inherits Rectangle {
                 review-btn := TouchArea { clicked => { root.toggle-expanded(); } }
             }
             Rectangle {
-                width: 110px;
+                width: root.compact ? 100px : 110px;
                 height: 38px;
                 border-radius: 19px;
                 background: root.scanning ? Theme.surface-raised : scan-btn.has-hover ? Theme.accent-hover : Theme.accent;
@@ -150,6 +152,23 @@ component QuickCleanCard inherits Rectangle {
                     vertical-alignment: center;
                 }
                 scan-btn := TouchArea { clicked => { if (root.scanning) { root.cancel-scan(); } else { root.start-scan(); } } }
+            }
+
+            // Compact form: the review toggle on its own line so the card can
+            // expand downward and push the widgets below it down.
+            if root.compact: Rectangle {
+                height: 28px;
+                border-radius: Theme.radius-control;
+                background: compact-review.has-hover ? Theme.surface-raised : transparent;
+                Text {
+                    text: root.expanded ? "HIDE ITEMS  ▴" : "REVIEW ITEMS  ▾";
+                    color: Theme.text;
+                    font-size: Theme.font-caption;
+                    font-weight: 700;
+                    x: 8px;
+                    vertical-alignment: center;
+                }
+                compact-review := TouchArea { clicked => { root.toggle-expanded(); } }
             }
         }
 
@@ -169,6 +188,7 @@ component QuickCleanCard inherits Rectangle {
                 title: "Junk Cleaner";
                 detail: "Temporary files, caches and thumbnails.";
                 amount: root.junk-size + " (" + root.junk-files + " items)";
+                compact: root.compact;
                 see-data => { root.open-junk(); }
             }
             QuickCleanRow {
@@ -176,6 +196,7 @@ component QuickCleanCard inherits Rectangle {
                 title: "Browser Cleaner";
                 detail: "Clears cache, cookies and browsing history on the Privacy page.";
                 amount: root.privacy-count + " traces";
+                compact: root.compact;
                 see-data => { root.open-privacy(); }
             }
             QuickCleanRow {
@@ -183,6 +204,7 @@ component QuickCleanCard inherits Rectangle {
                 title: "Broken Registry Keys";
                 detail: "Fixes registry errors that can slow your PC.";
                 amount: root.registry-count + " items";
+                compact: root.compact;
                 see-data => { root.open-registry(); }
             }
             QuickCleanRow {
@@ -190,9 +212,13 @@ component QuickCleanCard inherits Rectangle {
                 title: "Broken Shortcuts";
                 detail: "Removes shortcuts that no longer target a file.";
                 amount: root.shortcuts-count + " items";
+                compact: root.compact;
                 see-data => { root.open-shortcuts(); }
             }
         }
+
+        // Square form factor: keep the compact card as tall as it is wide.
+        if root.compact: Rectangle { height: 80px; background: transparent; }
     }
 }
 
@@ -326,14 +352,14 @@ component ActionWidget inherits Rectangle {
             if root.lead != "": Text {
                 text: root.lead;
                 color: root.lead-active ? Theme.warning : Theme.text;
-                font-size: 22px;
+                font-size: root.compact ? 18px : 22px;
                 font-weight: 700;
                 vertical-alignment: center;
             }
             Text {
                 text: root.rest;
                 color: Theme.text;
-                font-size: 22px;
+                font-size: root.compact ? 18px : 22px;
                 font-weight: 700;
                 vertical-alignment: center;
                 horizontal-stretch: 1;
@@ -375,6 +401,9 @@ component ActionWidget inherits Rectangle {
                 clicked => { root.secondary(); }
             }
         }
+
+        // Square form factor: keep the compact card as tall as it is wide.
+        if root.compact: Rectangle { height: 70px; background: transparent; }
     }
 }
 
@@ -419,7 +448,7 @@ component AutoCleanWidget inherits Rectangle {
         Text {
             text: root.enabled ? "Auto-clean is on" : "Turn on Auto-clean";
             color: Theme.text;
-            font-size: 22px;
+            font-size: root.compact ? 18px : 22px;
             font-weight: 700;
             wrap: word-wrap;
         }
@@ -453,10 +482,9 @@ component AutoCleanWidget inherits Rectangle {
                     else { root.toggle(); }
                 }
             }
-            PillButton {
+            if !root.compact: PillButton {
                 label: root.enabled ? "TURN OFF" : "CUSTOMIZE SCHEDULE";
                 primary: false;
-                visible: !root.compact;
                 enabled: !root.busy;
                 clicked => {
                     if (root.enabled) { root.toggle(); }
@@ -529,6 +557,9 @@ component AutoCleanWidget inherits Rectangle {
                 }
             }
         }
+
+        // Square form factor: keep the compact card as tall as it is wide.
+        if root.compact: Rectangle { height: 100px; background: transparent; }
     }
 }
 
@@ -611,6 +642,8 @@ component ActionCard inherits Card {
     in property <bool> amount-active;
     in property <string> description;
     in property <string> action-label;
+    // Square cells get narrower buttons.
+    in property <bool> compact: false;
 
     callback go();
 
@@ -637,7 +670,7 @@ component ActionCard inherits Card {
                 spacing: Theme.space-s;
                 alignment: start;
                 Rectangle {
-                    width: 128px;
+                    width: root.compact ? 104px : 128px;
                     height: 34px;
                     border-radius: Theme.radius-control;
                     background: go-btn.has-hover ? Theme.healthy : Theme.healthy;
@@ -647,7 +680,7 @@ component ActionCard inherits Card {
                     go-btn := TouchArea { clicked => { root.go(); } }
                 }
                 Rectangle {
-                    width: 104px;
+                    width: root.compact ? 88px : 104px;
                     height: 34px;
                     border-radius: Theme.radius-control;
                     background: data-btn.has-hover ? Theme.surface-raised : Theme.surface;
@@ -800,6 +833,9 @@ export component DashboardScreen inherits Rectangle {
     property <string> fly-icon: "dashboard";
 
     flick := Flickable {
+        // Scroll vertically only: pin the content to the viewport width so a
+        // wide widget can never push the page (and its header buttons) out.
+        content-width: flick.width;
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding: Theme.space-l;
@@ -1092,15 +1128,13 @@ export component DashboardScreen inherits Rectangle {
                 for row in root.widgets: HorizontalLayout {
                     spacing: Theme.space-l;
                     for entry in row.entries: Rectangle {
+                        // The row is root.width minus the page padding, and
+                        // the spacing splits it into three cells. Pin the
+                        // cell sizes so the content cannot skew them.
+                        property <length> cell-width: (root.width - 96px) / 3;
                         horizontal-stretch: 1;
-                        // Equal columns: every cell asks for the full row,
-                        // so the row shrinks them all by the same amount.
-                        preferred-width: 100%;
-                        min-width: 0px;
-                        // Square widgets are taller than their content: aim
-                        // for the half-row width. (Slint cannot derive height
-                        // from the assigned width, so this is an estimate.)
-                        min-height: entry.size == 0 ? (root.width - 72px) / 2 : 0px;
+                        min-width: root.wide ? (entry.size == 0 ? cell-width : root.width - 48px) : 0px;
+                        max-width: root.wide ? (entry.size == 0 ? cell-width : root.width - 48px) : 10000px;
                         border-radius: Theme.radius-card;
                         border-width: drag.dragging ? 2px : 0px;
                         border-color: Theme.accent;
@@ -1135,6 +1169,7 @@ export component DashboardScreen inherits Rectangle {
                         VerticalLayout {
                         min-width: 0px;
                         if entry.id == "quick-clean": QuickCleanCard {
+                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             junk-size: root.junk-size;
                             junk-files: root.junk-files;
@@ -1156,6 +1191,7 @@ export component DashboardScreen inherits Rectangle {
                             cancel-scan => { root.cancel-scan(); }
                         }
                         if entry.id == "health": Card {
+                            vertical-stretch: 1;
                             heading: "HEALTH SCORE";
                             HorizontalLayout {
                                 spacing: Theme.space-m;
@@ -1186,6 +1222,7 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "auto-clean": AutoCleanWidget {
+                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             enabled: root.auto-clean-enabled;
                             busy: root.auto-clean-busy;
@@ -1196,6 +1233,7 @@ export component DashboardScreen inherits Rectangle {
                             apply => { root.auto-clean-apply(); }
                         }
                         if entry.id == "software": ActionWidget {
+                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             icon-id: "software";
                             title: "Software Updater";
@@ -1218,6 +1256,7 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-software(); }
                         }
                         if entry.id == "drivers": ActionWidget {
+                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             icon-id: "drivers";
                             title: "Driver Updater";
@@ -1240,6 +1279,8 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-drivers(); }
                         }
                         if entry.id == "junk": ActionCard {
+                            vertical-stretch: 1;
+                            compact: entry.size == 0;
                             icon-id: "junk-cleaner";
                             title: "Junk Cleaner";
                             amount: root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Open Junk Cleaner to scan";
@@ -1249,6 +1290,8 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-junk(); }
                         }
                         if entry.id == "privacy": ActionCard {
+                            vertical-stretch: 1;
+                            compact: entry.size == 0;
                             icon-id: "privacy";
                             title: "Privacy";
                             amount: root.privacy-count > 0 ? root.privacy-count + " trace item(s) found" : "No traces found";
@@ -1258,6 +1301,8 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-privacy(); }
                         }
                         if entry.id == "startup": ActionCard {
+                            vertical-stretch: 1;
+                            compact: entry.size == 0;
                             icon-id: "startup-manager";
                             title: "Startup Manager";
                             amount: root.startup-count > 0 ? root.startup-disabled + " of " + root.startup-count + " startup entries disabled" : "No startup entries";
@@ -1267,6 +1312,8 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-startup(); }
                         }
                         if entry.id == "registry": ActionCard {
+                            vertical-stretch: 1;
+                            compact: entry.size == 0;
                             icon-id: "registry";
                             title: "Registry";
                             amount: root.registry-searched ? (root.registry-count > 0 ? root.registry-count + " broken reference(s) found" : "Registry links look intact") : "Open Registry to scan";
@@ -1276,6 +1323,7 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-registry(); }
                         }
                         if entry.id == "stats": Card {
+                            vertical-stretch: 1;
                             heading: "STATISTICS";
                             Text {
                                 text: "Here’s what SparkPC has done so far:";
@@ -1315,6 +1363,7 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "help": Card {
+                            vertical-stretch: 1;
                             heading: "HELP CENTER";
                             Text {
                                 text: "About SparkPC - Tuneup";
@@ -1345,16 +1394,19 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "processor": UsageCard {
+                            vertical-stretch: 1;
                             heading: "PROCESSOR";
                             percent: root.data.cpu-percent;
                             rows: root.data.cpu-rows;
                         }
                         if entry.id == "memory": UsageCard {
+                            vertical-stretch: 1;
                             heading: "MEMORY";
                             percent: root.data.memory-percent;
                             rows: root.data.memory-rows;
                         }
                         if entry.id == "storage": Card {
+                            vertical-stretch: 1;
                             heading: "STORAGE";
                             if root.data.disks.length == 0: Text {
                                 text: "No volumes reported by this device.";
@@ -1373,6 +1425,7 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "battery": UsageCard {
+                            vertical-stretch: 1;
                             heading: "BATTERY";
                             invert: true;
                             percent: root.data.battery-kind == 0 ? root.data.battery-percent : -1;
@@ -1381,6 +1434,7 @@ export component DashboardScreen inherits Rectangle {
                             rows: root.data.battery-rows;
                         }
                         if entry.id == "system": Card {
+                            vertical-stretch: 1;
                             heading: "SYSTEM";
                             for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
                         }
