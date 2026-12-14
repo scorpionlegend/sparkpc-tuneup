@@ -1331,7 +1331,7 @@ export component DashboardScreen inherits Rectangle {
                         if entry.id == "stats": Card {
                             min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "STATISTICS";
-                            Text {
+                            if entry.size == 1: Text {
                                 text: "Here’s what SparkPC has done so far:";
                                 color: Theme.text-muted;
                                 font-size: Theme.font-caption;
