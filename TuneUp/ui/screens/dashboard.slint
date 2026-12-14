@@ -688,8 +688,16 @@ export component DashboardScreen inherits Rectangle {
     // Snap a widget x position to the nearest column.
     function snap-column(value: length) -> length {
         if (value < cell-width / 2) { return 0px; }
-        if (value < cell-width * 1.5 + Theme.space-m) { return cell-width + Theme.space-l; }
+        if (value < cell-width * 1.5 + Theme.space-m) { return cell-width + Theme.space-m; }
         return (cell-width + Theme.space-m) * 2;
+    }
+
+    // Snap a widget y position to the nearest row (the pitch is one square
+    // cell plus the gap), so widgets tile like a mobile home screen while
+    // staying freely placeable in any cell.
+    function snap-row(value: length) -> length {
+        if (value < 0px) { return 0px; }
+        return round(value / (cell-width + 16px)) * (cell-width + 16px);
     }
 
     // Minimum card height per widget size: square = one cell, portrait =
@@ -800,7 +808,7 @@ export component DashboardScreen inherits Rectangle {
                                     drag.dragging = false;
                                     root.widget-action-id = entry.id;
                                     root.widget-drop-x = snap-column(drag.pos-x);
-                                    root.widget-drop-y = max(0px, drag.pos-y);
+                                    root.widget-drop-y = max(0px, snap-row(drag.pos-y));
                                     root.drop-widget();
                                 }
                             }
