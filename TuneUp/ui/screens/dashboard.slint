@@ -832,6 +832,10 @@ export component DashboardScreen inherits Rectangle {
                         }
 
                         widget-content := VerticalLayout {
+                        // Like a file being dragged: the card is translucent
+                        // while its original spot shows a placeholder.
+                        opacity: drag.dragging ? 0.55 : 1;
+                        animate opacity { duration: 120ms; }
                         min-width: 0px;
                         if entry.id == "quick-clean": QuickCleanCard {
                             min-height: widget-min-height(entry.size);
@@ -1130,9 +1134,21 @@ export component DashboardScreen inherits Rectangle {
                         }
                         }
 
+                        // Placeholder left where the widget was picked up.
+                        if drag.dragging: Rectangle {
+                            x: entry.x - drag.pos-x;
+                            y: entry.y - drag.pos-y;
+                            width: parent.width;
+                            height: parent.height;
+                            border-radius: Theme.radius-card;
+                            border-width: 1px;
+                            border-color: Theme.accent;
+                            background: Theme.accent-soft;
+                        }
+
                         // Remove control: a round x that turns into a
                         // "REMOVE" pill on hover, like the sidebar rail.
-                        if entry.id != "": Rectangle {
+                        if entry.id != "" && !drag.dragging: Rectangle {
                             x: parent.width - (remove-ta.has-hover ? 96px : 26px) - 6px;
                             y: 6px;
                             width: remove-ta.has-hover ? 96px : 26px;
