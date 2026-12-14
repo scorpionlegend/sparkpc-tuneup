@@ -68,12 +68,12 @@ export component MainWindow inherits Window {
     no-frame: true;
     // Fixed window size, like AVG TuneUp: the app is designed for this
     // canvas and the window cannot be resized.
-    min-width: 1280px;
-    max-width: 1280px;
-    min-height: 720px;
-    max-height: 720px;
-    preferred-width: 1280px;
-    preferred-height: 720px;
+    min-width: 1010px;
+    max-width: 1010px;
+    min-height: 680px;
+    max-height: 680px;
+    preferred-width: 1010px;
+    preferred-height: 680px;
     // Transparent so the rounded window shape below shows the desktop
     // through the corners, like AVG TuneUp.
     background: transparent;
@@ -452,6 +452,11 @@ export component MainWindow inherits Window {
                 horizontal-stretch: 1;
                 vertical-stretch: 1;
                 height: 100%;
+                // Like AVG: the content keeps the width it has with the
+                // sidebar collapsed. When the sidebar expands, the content
+                // slides right instead of reflowing, and its right edge is
+                // clipped by the window.
+                min-width: root.width - (root.bottom-nav ? 0px : 76px);
                 VerticalLayout {
                 // Small frame margin on the window-edge sides so the panel's
                 // rounded corners sit inside the window's own rounding.

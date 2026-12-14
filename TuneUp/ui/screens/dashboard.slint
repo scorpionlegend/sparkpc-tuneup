@@ -1087,6 +1087,7 @@ export component DashboardScreen inherits Rectangle {
             // are packed into a two-column grid (one column when the window
             // is narrow) and can be dragged to move them.
             VerticalLayout {
+                horizontal-stretch: 1;
                 spacing: Theme.space-l;
                 for row in root.widgets: HorizontalLayout {
                     spacing: Theme.space-l;
@@ -1096,6 +1097,10 @@ export component DashboardScreen inherits Rectangle {
                         // so the row shrinks them all by the same amount.
                         preferred-width: 100%;
                         min-width: 0px;
+                        // Square widgets are taller than their content: aim
+                        // for the half-row width. (Slint cannot derive height
+                        // from the assigned width, so this is an estimate.)
+                        min-height: entry.size == 0 ? (root.width - 72px) / 2 : 0px;
                         border-radius: Theme.radius-card;
                         border-width: drag.dragging ? 2px : 0px;
                         border-color: Theme.accent;
