@@ -1169,7 +1169,6 @@ export component DashboardScreen inherits Rectangle {
                         VerticalLayout {
                         min-width: 0px;
                         if entry.id == "quick-clean": QuickCleanCard {
-                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             junk-size: root.junk-size;
                             junk-files: root.junk-files;
@@ -1191,7 +1190,7 @@ export component DashboardScreen inherits Rectangle {
                             cancel-scan => { root.cancel-scan(); }
                         }
                         if entry.id == "health": Card {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "HEALTH SCORE";
                             HorizontalLayout {
                                 spacing: Theme.space-m;
@@ -1212,7 +1211,7 @@ export component DashboardScreen inherits Rectangle {
                                             kind: root.health.score < 0 ? 0 : root.health.band == 0 ? 1 : root.health.band == 1 ? 2 : 3;
                                         }
                                     }
-                                    Text {
+                                    if entry.size == 1: Text {
                                         text: root.health.score < 0 ? "Run a scan to get a score. It is based only on measured findings." : "Last scan " + root.health.when + ". Every finding is listed so you can see exactly how it was calculated.";
                                         color: Theme.text-muted;
                                         font-size: Theme.font-caption;
@@ -1222,7 +1221,6 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "auto-clean": AutoCleanWidget {
-                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             enabled: root.auto-clean-enabled;
                             busy: root.auto-clean-busy;
@@ -1233,7 +1231,6 @@ export component DashboardScreen inherits Rectangle {
                             apply => { root.auto-clean-apply(); }
                         }
                         if entry.id == "software": ActionWidget {
-                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             icon-id: "software";
                             title: "Software Updater";
@@ -1256,7 +1253,6 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-software(); }
                         }
                         if entry.id == "drivers": ActionWidget {
-                            vertical-stretch: 1;
                     compact: entry.size == 0;
                             icon-id: "drivers";
                             title: "Driver Updater";
@@ -1279,7 +1275,6 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-drivers(); }
                         }
                         if entry.id == "junk": ActionCard {
-                            vertical-stretch: 1;
                             compact: entry.size == 0;
                             icon-id: "junk-cleaner";
                             title: "Junk Cleaner";
@@ -1290,7 +1285,6 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-junk(); }
                         }
                         if entry.id == "privacy": ActionCard {
-                            vertical-stretch: 1;
                             compact: entry.size == 0;
                             icon-id: "privacy";
                             title: "Privacy";
@@ -1301,7 +1295,6 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-privacy(); }
                         }
                         if entry.id == "startup": ActionCard {
-                            vertical-stretch: 1;
                             compact: entry.size == 0;
                             icon-id: "startup-manager";
                             title: "Startup Manager";
@@ -1312,7 +1305,6 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-startup(); }
                         }
                         if entry.id == "registry": ActionCard {
-                            vertical-stretch: 1;
                             compact: entry.size == 0;
                             icon-id: "registry";
                             title: "Registry";
@@ -1323,7 +1315,7 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-registry(); }
                         }
                         if entry.id == "stats": Card {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "STATISTICS";
                             Text {
                                 text: "Here’s what SparkPC has done so far:";
@@ -1363,7 +1355,7 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "help": Card {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "HELP CENTER";
                             Text {
                                 text: "About SparkPC - Tuneup";
@@ -1371,7 +1363,7 @@ export component DashboardScreen inherits Rectangle {
                                 font-size: Theme.font-body;
                                 font-weight: 700;
                             }
-                            Text {
+                            if entry.size == 1: Text {
                                 text: "Every number on this page is measured on this device. Actions you take are recorded in the Maintenance log.";
                                 color: Theme.text-muted;
                                 font-size: Theme.font-caption;
@@ -1394,19 +1386,19 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "processor": UsageCard {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "PROCESSOR";
                             percent: root.data.cpu-percent;
                             rows: root.data.cpu-rows;
                         }
                         if entry.id == "memory": UsageCard {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "MEMORY";
                             percent: root.data.memory-percent;
                             rows: root.data.memory-rows;
                         }
                         if entry.id == "storage": Card {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "STORAGE";
                             if root.data.disks.length == 0: Text {
                                 text: "No volumes reported by this device.";
@@ -1425,7 +1417,7 @@ export component DashboardScreen inherits Rectangle {
                             }
                         }
                         if entry.id == "battery": UsageCard {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "BATTERY";
                             invert: true;
                             percent: root.data.battery-kind == 0 ? root.data.battery-percent : -1;
@@ -1434,7 +1426,7 @@ export component DashboardScreen inherits Rectangle {
                             rows: root.data.battery-rows;
                         }
                         if entry.id == "system": Card {
-                            vertical-stretch: 1;
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             heading: "SYSTEM";
                             for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
                         }
