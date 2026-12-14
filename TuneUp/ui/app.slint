@@ -436,10 +436,21 @@ export component MainWindow inherits Window {
                 vertical-stretch: 1;
                 height: 100%;
                 VerticalLayout {
-                // Custom title bar (the window has no OS decorations).
+                // Content panel: rounded on the left so the sidebar wraps
+                // around it (AVG TuneUp style). The title strip lives inside
+                // the panel, like AVG.
+                Rectangle {
+                    vertical-stretch: 1;
+                    background: Theme.bg;
+                    border-top-left-radius: 14px;
+                    border-bottom-left-radius: 14px;
+                    clip: true;
+                    VerticalLayout {
+                // Custom title bar (the window has no OS decorations),
+                // blended with the panel background.
                 if !root.is-mobile-platform: Rectangle {
                     height: 44px;
-                    background: Theme.surface;
+                    background: Theme.bg;
                     WindowMoveArea {
                         HorizontalLayout {
                             padding-left: 24px;
@@ -483,14 +494,6 @@ export component MainWindow inherits Window {
                         }
                     }
                 }
-                // Rounded content panel inside the frame.
-                Rectangle {
-                    vertical-stretch: 1;
-                    background: Theme.bg;
-                    border-top-left-radius: 14px;
-                    border-bottom-left-radius: 14px;
-                    clip: true;
-                    VerticalLayout {
                 if root.hub-tabs-visible: VerticalLayout {
                     height: 52px;
                     padding-left: Theme.space-l;
