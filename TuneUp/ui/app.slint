@@ -961,59 +961,87 @@ component MiniPill inherits Rectangle {
     mini-ta := TouchArea { clicked => { root.clicked(); } }
 }
 
+// Miniature of a widget in a given shape.
+component PreviewBox inherits Rectangle {
+    in property <bool> wide: false;
+    in property <string> icon-id;
+    in property <string> widget-title;
+
+    background: Theme.bg;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: 8px;
+        spacing: 4px;
+        HorizontalLayout {
+            spacing: 5px;
+            NavIcon { icon-id: root.icon-id; tint: Theme.text-muted; }
+            if root.wide: Text {
+                text: root.widget-title;
+                color: Theme.text;
+                font-size: Theme.font-caption;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+        if !root.wide: Text {
+            text: root.widget-title;
+            color: Theme.text;
+            font-size: Theme.font-caption;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Rectangle { height: 6px; border-radius: 3px; background: Theme.surface-raised; width: 80%; }
+        if root.wide: Rectangle { height: 6px; border-radius: 3px; background: Theme.surface-raised; width: 55%; }
+        Rectangle { height: 10px; border-radius: 5px; background: Theme.healthy; width: root.wide ? 46px : 30px; }
+    }
+}
+
 // One size choice of the selected widget.
 component SizeTile inherits Rectangle {
     in property <DashboardWidgetInfo> info;
     callback place();
     callback remove();
 
-    height: 150px;
+    height: 170px;
     horizontal-stretch: 1;
+    // Fixed three-across columns in the fixed-size gallery window.
+    min-width: 167px;
+    max-width: 167px;
     background: Theme.surface;
     border-radius: Theme.radius-control;
     border-width: info.added ? 2px : 1px;
     border-color: info.added ? Theme.accent : Theme.border;
 
     VerticalLayout {
+        alignment: stretch;
         padding: 10px;
         spacing: 6px;
-        // Picture preview of the widget shape.
-        Rectangle {
-            height: 66px;
-            background: Theme.bg;
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: Theme.border;
-            VerticalLayout {
-                padding-left: info.size == 1 ? 10px : 30px;
-                padding-right: info.size == 1 ? 10px : 30px;
-                padding-top: 8px;
-                padding-bottom: 8px;
-                spacing: 4px;
-                HorizontalLayout {
-                    spacing: 6px;
-                    NavIcon {
-                        icon-id: info.icon;
-                        tint: info.added ? Theme.accent : Theme.text-muted;
-                    }
-                    Text {
-                        text: info.title;
-                        color: Theme.text;
-                        font-size: Theme.font-caption;
-                        font-weight: 700;
-                        vertical-alignment: center;
-                        horizontal-stretch: 1;
-                        overflow: elide;
-                    }
-                }
-                Rectangle { height: 7px; border-radius: 4px; background: Theme.surface-raised; width: 80%; }
-                Rectangle { height: 7px; border-radius: 4px; background: Theme.surface-raised; width: 55%; }
-                HorizontalLayout {
-                    spacing: 5px;
-                    alignment: start;
-                    Rectangle { width: info.size == 1 ? 52px : 36px; height: 11px; border-radius: 6px; background: Theme.healthy; }
-                    if info.size == 1: Rectangle { width: 34px; height: 11px; border-radius: 6px; border-width: 1px; border-color: Theme.border; background: transparent; }
-                }
+        // Picture preview of the widget, in the shape it will have.
+        HorizontalLayout {
+            width: 100%;
+            if info.size == 0: PreviewBox {
+                width: 92px;
+                height: 92px;
+                icon-id: info.icon;
+                widget-title: info.title;
+            }
+            if info.size == 1: PreviewBox {
+                horizontal-stretch: 1;
+                height: 62px;
+                wide: true;
+                icon-id: info.icon;
+                widget-title: info.title;
+            }
+            if info.size == 2: PreviewBox {
+                width: 54px;
+                height: 104px;
+                icon-id: info.icon;
+                widget-title: info.title;
             }
         }
         HorizontalLayout {

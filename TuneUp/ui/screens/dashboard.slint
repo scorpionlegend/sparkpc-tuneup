@@ -820,10 +820,13 @@ export component DashboardScreen inherits Rectangle {
                             }
                             // The wheel scrolls the canvas during a drag too.
                             scroll-event(event) => {
-                                drag.before = flick.content-y;
-                                flick.content-y = max(0px, min(drag.max-scroll, flick.content-y - event.delta-y));
-                                drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
-                                return EventResult.accept;
+                                if (drag.pressed) {
+                                    drag.before = flick.content-y;
+                                    flick.content-y = max(0px, min(drag.max-scroll, flick.content-y - event.delta-y));
+                                    drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
+                                    return EventResult.accept;
+                                }
+                                return EventResult.reject;
                             }
                         }
 
