@@ -39,12 +39,6 @@ export component Sidebar inherits Rectangle {
     width: root.expanded ? 248px : 76px;
     animate width { duration: Theme.anim; easing: ease-out; }
 
-    Rectangle {
-        x: parent.width - 1px;
-        width: 1px;
-        background: Theme.border;
-    }
-
     // Wraps all content so hovering anywhere inside (including over the
     // nav buttons) keeps the sidebar expanded.
     hover-area := TouchArea {
