@@ -153,23 +153,23 @@ component QuickCleanCard inherits Rectangle {
                 }
                 scan-btn := TouchArea { clicked => { if (root.scanning) { root.cancel-scan(); } else { root.start-scan(); } } }
             }
+        }
 
-            // Compact form: the review toggle on its own line so the card can
-            // expand downward and push the widgets below it down.
-            if root.compact: Rectangle {
-                height: 28px;
-                border-radius: Theme.radius-control;
-                background: compact-review.has-hover ? Theme.surface-raised : transparent;
-                Text {
-                    text: root.expanded ? "HIDE ITEMS  ▴" : "REVIEW ITEMS  ▾";
-                    color: Theme.text;
-                    font-size: Theme.font-caption;
-                    font-weight: 700;
-                    x: 8px;
-                    vertical-alignment: center;
-                }
-                compact-review := TouchArea { clicked => { root.toggle-expanded(); } }
+        // Compact form: the review toggle on its own line so the card can
+        // expand downward and push the widgets below it down.
+        if root.compact: Rectangle {
+            height: 28px;
+            border-radius: Theme.radius-control;
+            background: compact-review.has-hover ? Theme.surface-raised : transparent;
+            Text {
+                text: root.expanded ? "HIDE ITEMS  ▴" : "REVIEW ITEMS  ▾";
+                color: Theme.text;
+                font-size: Theme.font-caption;
+                font-weight: 700;
+                x: 8px;
+                vertical-alignment: center;
             }
+            compact-review := TouchArea { clicked => { root.toggle-expanded(); } }
         }
 
         if root.cleaning: UsageBar { percent: root.progress * 100; invert: true; }
