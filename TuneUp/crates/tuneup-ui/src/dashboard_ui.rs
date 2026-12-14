@@ -139,12 +139,12 @@ pub(crate) fn serialize_widgets(list: &[PlacedWidget]) -> String {
         .join(",")
 }
 
-/// Add a widget in the nearest empty space where it fits.
-pub(crate) fn add_widget(list: &mut Vec<PlacedWidget>, id: &str, step: f32) -> bool {
+/// Add a widget in the nearest empty space where it fits, using the size the
+/// user picked in the gallery.
+pub(crate) fn add_widget(list: &mut Vec<PlacedWidget>, id: &str, size: i32, step: f32) -> bool {
     if !known(id) || list.iter().any(|w| w.id == id) {
         return false;
     }
-    let size = default_size(id);
     let (x, y) = next_free_position(list, size, step);
     list.push(PlacedWidget {
         id: id.to_string(),
@@ -556,32 +556,32 @@ mod tests {
     fn add_fills_the_nearest_free_space() {
         let step = 427.0;
         let mut list: Vec<PlacedWidget> = Vec::new();
-        assert!(add_widget(&mut list, "junk", step));      // square at 0,0
+        assert!(add_widget(&mut list, "junk", 0, step));      // square at 0,0
         assert_eq!((list[0].x, list[0].y), (0.0, 0.0));
-        assert!(add_widget(&mut list, "privacy", step));   // next to it
+        assert!(add_widget(&mut list, "privacy", 0, step));   // next to it
         assert_eq!((list[1].x, list[1].y), (step, 0.0));
-        assert!(add_widget(&mut list, "registry", step));  // third column
+        assert!(add_widget(&mut list, "registry", 0, step));  // third column
         assert_eq!((list[2].x, list[2].y), (step * 2.0, 0.0));
-        assert!(add_widget(&mut list, "software", step));  // rectangle: next row
+        assert!(add_widget(&mut list, "software", 1, step));  // rectangle: next row
         assert_eq!((list[3].x, list[3].y), (0.0, 360.0));
-        assert!(!add_widget(&mut list, "junk", step));     // no duplicates
-        assert!(!add_widget(&mut list, "bogus", step));    // not in the catalog
+        assert!(!add_widget(&mut list, "junk", 0, step));     // no duplicates
+        assert!(!add_widget(&mut list, "bogus", 0, step));    // not in the catalog
     }
 
     #[test]
     fn third_square_lands_in_the_third_column() {
         // The real layout: two squares side by side at cell pitch 301.
         let mut list = parse_widgets("quick-clean:s:0:0,health:s:301:0");
-        assert!(add_widget(&mut list, "junk", 301.0));
+        assert!(add_widget(&mut list, "junk", 0, 301.0));
         assert_eq!((list[2].x, list[2].y), (602.0, 0.0));
     }
 
     #[test]
     fn add_without_metrics_stacks_below() {
         let mut list: Vec<PlacedWidget> = Vec::new();
-        assert!(add_widget(&mut list, "software", 0.0));
+        assert!(add_widget(&mut list, "software", 1, 0.0));
         let first_y = list[0].y;
-        assert!(add_widget(&mut list, "drivers", 0.0));
+        assert!(add_widget(&mut list, "drivers", 1, 0.0));
         assert!(list[1].y > first_y);
     }
 
@@ -654,8 +654,8 @@ mod tests {
         let (storage, dir) = temp_storage("widgets");
         assert!(load_widgets(&storage).is_empty());
         let mut list = load_widgets(&storage);
-        add_widget(&mut list, "quick-clean", 0.0);
-        add_widget(&mut list, "junk", 0.0);
+        add_widget(&mut list, "quick-clean", 1, 0.0);
+        add_widget(&mut list, "junk", 0, 0.0);
         set_widget_size(&mut list, "junk", SIZE_RECTANGLE);
         drop_widget(&mut list, "junk", 340.0, 96.0);
         save_widgets(&storage, &list).unwrap();

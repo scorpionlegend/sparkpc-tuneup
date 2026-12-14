@@ -111,10 +111,8 @@ pub fn init_gallery(gallery: &GalleryWindow, main: &MainWindow) {
                 if entry.size != size {
                     entry.size = size;
                 }
-            } else if add_widget(&mut list, id.as_str(), g.get_widget_cell_step()) {
-                if let Some(entry) = list.iter_mut().find(|w| w.id == id.as_str()) {
-                    entry.size = size;
-                }
+            } else if add_widget(&mut list, id.as_str(), size, g.get_widget_cell_step()) {
+                // added with the picked size
             }
             if save_widgets(&storage, &list).is_ok() {
                 refresh(&g);
