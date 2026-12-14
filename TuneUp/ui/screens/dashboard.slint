@@ -780,6 +780,9 @@ export component DashboardScreen inherits Rectangle {
                             property <length> pos-y: entry.y;
                             property <length> grab-x: 0px;
                             property <length> grab-y: 0px;
+                            // Canvas scroll at the last sync: while the widget is
+                            // lifted, the canvas scrolls under it.
+                            property <length> last-scroll: 0px;
                             // Auto-scroll bookkeeping.
                             property <length> before: 0px;
                             property <length> max-scroll: max(0px, content.preferred-height - flick.height);
@@ -789,7 +792,11 @@ export component DashboardScreen inherits Rectangle {
                                     drag.dragging = false;
                                     drag.grab-x = drag.mouse-x;
                                     drag.grab-y = drag.mouse-y;
+                                    drag.last-scroll = flick.content-y;
                                 } else if (drag.dragging) {
+                                    // Account for any scroll since the last event.
+                                    drag.pos-y = drag.pos-y + (flick.content-y - drag.last-scroll);
+                                    drag.last-scroll = flick.content-y;
                                     drag.dragging = false;
                                     root.widget-action-id = entry.id;
                                     root.widget-drop-x = snap-column(drag.pos-x);
@@ -798,35 +805,29 @@ export component DashboardScreen inherits Rectangle {
                                 }
                             }
                             moved => {
-                                // The pointer keeps its offset inside the
-                                // widget while it moves, so this update is
-                                // stable frame after frame.
+                                // While lifted, first cancel out canvas scrolling
+                                // so the widget stays under the pointer...
+                                drag.pos-y = drag.pos-y + (flick.content-y - drag.last-scroll);
+                                drag.last-scroll = flick.content-y;
+                                // ...then follow the pointer. The pointer keeps
+                                // its offset inside the widget while it moves,
+                                // so this update is stable frame after frame.
                                 drag.pos-x = drag.pos-x + drag.mouse-x - drag.grab-x;
                                 drag.pos-y = drag.pos-y + drag.mouse-y - drag.grab-y;
                                 drag.dragging = true;
-                                // Auto-scroll when dragging near an edge: the
-                                // widget follows the content so it stays under
-                                // the pointer.
+                                // Auto-scroll near the top / bottom edge.
                                 if (drag.view-y < 72px) {
                                     drag.before = flick.content-y;
                                     flick.content-y = max(0px, flick.content-y - 16px);
-                                    drag.pos-y = drag.pos-y - (drag.before - flick.content-y);
+                                    drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
+                                    drag.last-scroll = flick.content-y;
                                 }
                                 if (drag.view-y > flick.height - 72px) {
                                     drag.before = flick.content-y;
                                     flick.content-y = min(drag.max-scroll, flick.content-y + 16px);
                                     drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
+                                    drag.last-scroll = flick.content-y;
                                 }
-                            }
-                            // The wheel scrolls the canvas during a drag too.
-                            scroll-event(event) => {
-                                if (drag.pressed) {
-                                    drag.before = flick.content-y;
-                                    flick.content-y = max(0px, min(drag.max-scroll, flick.content-y - event.delta-y));
-                                    drag.pos-y = drag.pos-y + (flick.content-y - drag.before);
-                                    return EventResult.accept;
-                                }
-                                return EventResult.reject;
                             }
                         }
 
