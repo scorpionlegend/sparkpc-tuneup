@@ -60,6 +60,7 @@ component QuickCleanCard inherits Rectangle {
     in property <float> progress;
     in property <string> status;
     in property <bool> expanded: false;
+    in property <bool> scanning: false;
 
     callback clean-all();
     callback open-junk();
@@ -67,6 +68,8 @@ component QuickCleanCard inherits Rectangle {
     callback open-registry();
     callback open-shortcuts();
     callback toggle-expanded();
+    callback start-scan();
+    callback cancel-scan();
 
     property <int> total-items: root.junk-files + root.privacy-count + root.registry-count + root.shortcuts-count;
 
@@ -126,6 +129,25 @@ component QuickCleanCard inherits Rectangle {
                     Text { text: root.expanded ? "▴" : "▾"; color: Theme.text; font-size: Theme.font-caption; vertical-alignment: center; }
                 }
                 review-btn := TouchArea { clicked => { root.toggle-expanded(); } }
+            }
+            Rectangle {
+                width: 110px;
+                height: 38px;
+                border-radius: 19px;
+                background: root.scanning ? Theme.surface-raised : scan-btn.has-hover ? Theme.accent-hover : Theme.accent;
+                accessible-role: button;
+                accessible-label: root.scanning ? "Cancel scan" : "Start scan";
+                Text {
+                    text: root.scanning ? "CANCEL" : "START SCAN";
+                    color: white;
+                    font-size: Theme.font-caption;
+                    font-weight: 700;
+                    width: parent.width;
+                    height: parent.height;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                scan-btn := TouchArea { clicked => { if (root.scanning) { root.cancel-scan(); } else { root.start-scan(); } } }
             }
         }
 
@@ -197,6 +219,285 @@ component UsageCard inherits Card {
     for row in root.rows: KeyValue { label: row.label; value: row.value; }
 }
 
+// AVG-style pill button: filled green for the main action, outlined for
+// the secondary one.
+component PillButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: true;
+    in property <bool> enabled: true;
+    callback clicked();
+
+    height: 34px;
+    width: max(label-text.preferred-width + 40px, 90px);
+    border-radius: 17px;
+    background: !root.enabled ? Theme.surface-raised
+        : root.primary ? (pb.has-hover ? #4fd873 : Theme.healthy)
+        : pb.has-hover ? Theme.surface-raised : transparent;
+    border-width: root.primary ? 0px : 1px;
+    border-color: Theme.border;
+    accessible-role: button;
+    accessible-label: root.label;
+    label-text := Text {
+        text: root.label;
+        color: root.primary ? black : root.enabled ? Theme.text : Theme.text-faint;
+        font-size: Theme.font-caption;
+        font-weight: 700;
+        width: 100%;
+        height: 100%;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    pb := TouchArea { enabled: root.enabled; clicked => { root.clicked(); } }
+}
+
+// AVG-style action widget: header, a headline with the detected amount in
+// the warning colour, a description, and buttons that act right here on the
+// dashboard (they do not navigate to the tool's page).
+component ActionWidget inherits Rectangle {
+    in property <string> icon-id;
+    in property <string> title;
+    in property <string> lead;        // detected amount, e.g. "4 programs"
+    in property <string> rest;        // headline remainder, e.g. "to update"
+    in property <bool> lead-active: true;
+    in property <string> description;
+    in property <string> status;
+    in property <string> note;
+    in property <string> primary-label;
+    in property <string> secondary-label;
+    in property <bool> primary-enabled: true;
+    callback primary();
+    callback secondary();
+
+    background: Theme.surface;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            NavIcon { icon-id: root.icon-id; tint: Theme.text-muted; }
+            Text {
+                text: root.title;
+                color: Theme.text;
+                font-size: Theme.font-heading;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            spacing: 6px;
+            if root.lead != "": Text {
+                text: root.lead;
+                color: root.lead-active ? Theme.warning : Theme.text;
+                font-size: 22px;
+                font-weight: 700;
+                vertical-alignment: center;
+            }
+            Text {
+                text: root.rest;
+                color: Theme.text;
+                font-size: 22px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                wrap: word-wrap;
+            }
+        }
+
+        Text {
+            text: root.description;
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+
+        if root.status != "": Text {
+            text: root.status;
+            color: Theme.text-muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+        if root.note != "": Text {
+            text: root.note;
+            color: Theme.critical;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            alignment: start;
+            if root.primary-label != "": PillButton {
+                label: root.primary-label;
+                enabled: root.primary-enabled;
+                clicked => { root.primary(); }
+            }
+            if root.secondary-label != "": PillButton {
+                label: root.secondary-label;
+                primary: false;
+                clicked => { root.secondary(); }
+            }
+        }
+    }
+}
+
+// Auto-clean widget: turn automatic cleaning on/off and set its schedule
+// without leaving the dashboard.
+component AutoCleanWidget inherits Rectangle {
+    in property <bool> enabled;
+    in property <bool> busy;
+    in property <string> status;
+    in-out property <int> frequency: 0;   // 0 = weekly, 1 = daily
+    in-out property <int> day-index: 6;   // 0 = Mon ... 6 = Sun
+    property <bool> customizing: false;
+    property <[string]> frequency-labels: ["Weekly", "Daily"];
+    property <[string]> day-labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+    callback toggle();
+    callback apply();
+
+    background: Theme.surface;
+    border-radius: Theme.radius-card;
+    border-width: 1px;
+    border-color: Theme.border;
+
+    VerticalLayout {
+        padding: Theme.space-l;
+        spacing: 10px;
+
+        HorizontalLayout {
+            spacing: 8px;
+            alignment: start;
+            NavIcon { icon-id: "maintenance"; tint: Theme.text-muted; }
+            Text {
+                text: "Auto-clean";
+                color: Theme.text;
+                font-size: Theme.font-heading;
+                font-weight: 600;
+                vertical-alignment: center;
+            }
+        }
+
+        Text {
+            text: root.enabled ? "Auto-clean is on" : "Turn on Auto-clean";
+            color: Theme.text;
+            font-size: 22px;
+            font-weight: 700;
+            wrap: word-wrap;
+        }
+
+        Text {
+            text: root.enabled
+                ? (root.frequency == 1
+                    ? "Junk files are cleaned automatically every day at 03:00."
+                    : "Junk files are cleaned automatically every " + root.day-labels[root.day-index] + " at 03:00.")
+                : "Auto-clean removes junk files to free up space. Set your schedule or use the default.";
+            color: Theme.text-muted;
+            font-size: Theme.font-body;
+            wrap: word-wrap;
+        }
+
+        if root.status != "": Text {
+            text: root.status;
+            color: Theme.text-muted;
+            font-size: Theme.font-caption;
+            wrap: word-wrap;
+        }
+
+        HorizontalLayout {
+            spacing: Theme.space-s;
+            alignment: start;
+            PillButton {
+                label: root.enabled ? "CUSTOMIZE SCHEDULE" : "TURN ON AUTO-CLEAN";
+                enabled: !root.busy;
+                clicked => {
+                    if (root.enabled) { root.customizing = !root.customizing; }
+                    else { root.toggle(); }
+                }
+            }
+            PillButton {
+                label: root.enabled ? "TURN OFF" : "CUSTOMIZE SCHEDULE";
+                primary: false;
+                enabled: !root.busy;
+                clicked => {
+                    if (root.enabled) { root.toggle(); }
+                    else { root.customizing = !root.customizing; }
+                }
+            }
+        }
+
+        if root.customizing: VerticalLayout {
+            spacing: 8px;
+            Text { text: "Frequency"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+            HorizontalLayout {
+                spacing: 6px;
+                for label[i] in root.frequency-labels: Rectangle {
+                    width: 72px;
+                    height: 28px;
+                    border-radius: 14px;
+                    background: i == root.frequency ? Theme.accent-soft : transparent;
+                    border-width: 1px;
+                    border-color: i == root.frequency ? Theme.accent : Theme.border;
+                    Text {
+                        text: label;
+                        color: i == root.frequency ? Theme.text : Theme.text-muted;
+                        font-size: Theme.font-caption;
+                        width: 100%;
+                        height: 100%;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { root.frequency = i; } }
+                }
+            }
+            if root.frequency == 0: VerticalLayout {
+                spacing: 8px;
+                Text { text: "Day of the week"; color: Theme.text; font-size: Theme.font-body; font-weight: 600; }
+                HorizontalLayout {
+                    spacing: 4px;
+                    for label[i] in root.day-labels: Rectangle {
+                        width: 38px;
+                        height: 28px;
+                        border-radius: 14px;
+                        background: i == root.day-index ? Theme.accent-soft : transparent;
+                        border-width: 1px;
+                        border-color: i == root.day-index ? Theme.accent : Theme.border;
+                        Text {
+                            text: label;
+                            color: i == root.day-index ? Theme.text : Theme.text-muted;
+                            font-size: Theme.font-caption;
+                            width: 100%;
+                            height: 100%;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                        TouchArea { clicked => { root.day-index = i; } }
+                    }
+                }
+            }
+            Text {
+                text: "Runs at 03:00 local time through the operating system scheduler.";
+                color: Theme.text-faint;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                alignment: start;
+                PillButton {
+                    label: "APPLY SCHEDULE";
+                    enabled: !root.busy;
+                    clicked => { root.apply(); root.customizing = false; }
+                }
+            }
+        }
+    }
+}
+
 // One "take this step" card: icon, title, amount in accent-worthy style,
 // description, and Go / See-data buttons (both navigate to the tool).
 component ActionCard inherits Card {
@@ -263,13 +564,29 @@ component ActionList inherits VerticalLayout {
     in property <int> junk-files;
     in property <int> drivers-count;
     in property <bool> drivers-searched;
+    in property <bool> drivers-online-supported;
+    in property <bool> drivers-searching;
+    in property <bool> drivers-installing;
+    in property <string> drivers-status;
+    in property <string> drivers-note;
     in property <int> privacy-count;
     in property <int> software-count;
     in property <bool> software-searched;
+    in property <bool> software-online-supported;
+    in property <bool> software-checking;
+    in property <bool> software-updating;
+    in property <string> software-status;
+    in property <string> software-note;
     in property <int> startup-count;
     in property <int> startup-disabled;
     in property <int> registry-count;
     in property <bool> registry-searched;
+    // Auto-clean widget state.
+    in property <bool> auto-clean-enabled;
+    in property <bool> auto-clean-busy;
+    in property <string> auto-clean-status;
+    in-out property <int> auto-clean-frequency: 0;
+    in-out property <int> auto-clean-day-index: 6;
     // Overview settings: which quick-action cards are shown.
     in property <bool> show-junk: true;
     in property <bool> show-drivers: true;
@@ -277,6 +594,7 @@ component ActionList inherits VerticalLayout {
     in property <bool> show-software: true;
     in property <bool> show-startup: true;
     in property <bool> show-registry: true;
+    in property <bool> show-auto-clean: true;
 
     callback open-junk();
     callback open-drivers();
@@ -284,8 +602,68 @@ component ActionList inherits VerticalLayout {
     callback open-software();
     callback open-startup();
     callback open-registry();
+    callback check-software();
+    callback update-all-software();
+    callback check-drivers();
+    callback update-all-drivers();
+    callback auto-clean-toggle();
+    callback auto-clean-apply();
 
     spacing: Theme.space-l;
+
+    if root.show-auto-clean: AutoCleanWidget {
+        enabled: root.auto-clean-enabled;
+        busy: root.auto-clean-busy;
+        status: root.auto-clean-status;
+        frequency <=> root.auto-clean-frequency;
+        day-index <=> root.auto-clean-day-index;
+        toggle => { root.auto-clean-toggle(); }
+        apply => { root.auto-clean-apply(); }
+    }
+
+    if root.show-software: ActionWidget {
+        icon-id: "software";
+        title: "Software Updater";
+        lead: !root.software-checking && !root.software-updating && root.software-searched && root.software-count > 0 ? root.software-count + (root.software-count == 1 ? " program" : " programs") : "";
+        rest: root.software-checking ? "Checking for updates…"
+            : root.software-updating ? "Updating programs…"
+            : root.software-searched ? (root.software-count > 0 ? "to update" : "All programs are up to date")
+            : root.software-online-supported ? "Check for program updates" : "Program updates aren't available on this system";
+        lead-active: root.software-searched && root.software-count > 0 && !root.software-checking && !root.software-updating;
+        description: "Update programs to get new features and fixes.";
+        status: root.software-status;
+        note: root.software-note;
+        primary-label: root.software-count > 0 ? (root.software-updating ? "UPDATING…" : "UPDATE ALL") : root.software-searched ? "CHECK AGAIN" : "CHECK NOW";
+        primary-enabled: root.software-online-supported && !root.software-checking && !root.software-updating;
+        secondary-label: "SEE PROGRAMS";
+        primary => {
+            if (root.software-count > 0) { root.update-all-software(); }
+            else { root.check-software(); }
+        }
+        secondary => { root.open-software(); }
+    }
+
+    if root.show-drivers: ActionWidget {
+        icon-id: "drivers";
+        title: "Driver Updater";
+        lead: !root.drivers-searching && !root.drivers-installing && root.drivers-searched && root.drivers-count > 0 ? root.drivers-count + (root.drivers-count == 1 ? " driver update" : " driver updates") : "";
+        rest: root.drivers-searching ? "Searching Windows Update…"
+            : root.drivers-installing ? "Installing driver updates…"
+            : root.drivers-searched ? (root.drivers-count > 0 ? "available" : "Drivers are up to date")
+            : root.drivers-online-supported ? "Check for driver updates" : "Online driver updates need Windows Update";
+        lead-active: root.drivers-searched && root.drivers-count > 0 && !root.drivers-searching && !root.drivers-installing;
+        description: "Signed drivers matched to your hardware.";
+        status: root.drivers-status;
+        note: root.drivers-note;
+        primary-label: root.drivers-count > 0 ? (root.drivers-installing ? "UPDATING…" : "UPDATE ALL") : root.drivers-searched ? "CHECK AGAIN" : "CHECK NOW";
+        primary-enabled: root.drivers-online-supported && !root.drivers-searching && !root.drivers-installing;
+        secondary-label: "SEE DRIVERS";
+        primary => {
+            if (root.drivers-count > 0) { root.update-all-drivers(); }
+            else { root.check-drivers(); }
+        }
+        secondary => { root.open-drivers(); }
+    }
 
     if root.show-junk: ActionCard {
         icon-id: "junk-cleaner";
@@ -296,15 +674,6 @@ component ActionList inherits VerticalLayout {
         action-label: root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
         go => { root.open-junk(); }
     }
-    if root.show-drivers: ActionCard {
-        icon-id: "drivers";
-        title: "Driver Updates";
-        amount: root.drivers-searched ? (root.drivers-count > 0 ? root.drivers-count + " driver update(s) available" : "Drivers up to date via winget catalog") : "Check for available driver updates";
-        amount-active: root.drivers-count > 0;
-        description: "Signed drivers from Windows Update, matched to your hardware.";
-        action-label: root.drivers-count > 0 ? "UPDATE NOW" : "OPEN";
-        go => { root.open-drivers(); }
-    }
     if root.show-privacy: ActionCard {
         icon-id: "privacy";
         title: "Privacy";
@@ -313,15 +682,6 @@ component ActionList inherits VerticalLayout {
         description: "Browser history, cookies, sessions and cache — you choose what to clear.";
         action-label: root.privacy-count > 0 ? "REVIEW NOW" : "OPEN";
         go => { root.open-privacy(); }
-    }
-    if root.show-software: ActionCard {
-        icon-id: "software";
-        title: "Software Updates";
-        amount: root.software-searched ? (root.software-count > 0 ? root.software-count + " program update(s) available via winget" : "Programs up to date") : "Check for program updates";
-        amount-active: root.software-count > 0;
-        description: "Update installed programs, or uninstall ones you no longer need.";
-        action-label: root.software-count > 0 ? "UPDATE NOW" : "OPEN";
-        go => { root.open-software(); }
     }
     if root.show-startup: ActionCard {
         icon-id: "startup-manager";
@@ -433,9 +793,19 @@ export component DashboardScreen inherits Rectangle {
     in property <int> junk-files;
     in property <int> drivers-count;
     in property <bool> drivers-searched;
+    in property <bool> drivers-online-supported;
+    in property <bool> drivers-searching;
+    in property <bool> drivers-installing;
+    in property <string> drivers-status;
+    in property <string> drivers-note;
     in property <int> privacy-count;
     in property <int> software-count;
     in property <bool> software-searched;
+    in property <bool> software-online-supported;
+    in property <bool> software-checking;
+    in property <bool> software-updating;
+    in property <string> software-status;
+    in property <string> software-note;
     in property <int> startup-count;
     in property <int> startup-disabled;
     in property <string> stats-freed;
@@ -443,6 +813,12 @@ export component DashboardScreen inherits Rectangle {
     in property <int> stats-scans;
     in property <int> registry-count;
     in property <bool> registry-searched;
+    // Auto-clean widget.
+    in property <bool> auto-clean-enabled;
+    in property <bool> auto-clean-busy;
+    in property <string> auto-clean-status;
+    in-out property <int> auto-clean-frequency: 0;
+    in-out property <int> auto-clean-day-index: 6;
     // Overview settings: which quick-action cards the dashboard shows.
     in property <bool> show-junk: true;
     in property <bool> show-drivers: true;
@@ -450,6 +826,7 @@ export component DashboardScreen inherits Rectangle {
     in property <bool> show-software: true;
     in property <bool> show-startup: true;
     in property <bool> show-registry: true;
+    in property <bool> show-auto-clean: true;
 
     // Scan Center content is embedded in this overview page.
     in property <ScanData> scan;
@@ -473,6 +850,12 @@ export component DashboardScreen inherits Rectangle {
     callback open-startup();
     callback open-maintenance();
     callback open-registry();
+    callback check-software();
+    callback update-all-software();
+    callback check-drivers();
+    callback update-all-drivers();
+    callback auto-clean-toggle();
+    callback auto-clean-apply();
 
     Flickable {
         content-height: content.preferred-height;
@@ -519,25 +902,6 @@ export component DashboardScreen inherits Rectangle {
                         clicked => { root.refresh(); }
                     }
                 }
-                Rectangle {
-                    width: 110px;
-                    height: 40px;
-                    border-radius: Theme.radius-control;
-                    background: root.scanning ? Theme.surface : rescan-btn.has-hover ? Theme.accent-hover : Theme.accent;
-                    border-width: root.scanning ? 1px : 0px;
-                    border-color: Theme.border;
-                    accessible-role: button;
-                    accessible-label: root.scanning ? "Cancel scan" : "Start scan";
-                    Text {
-                        text: root.scanning ? "Cancel" : "Start scan";
-                        color: root.scanning ? Theme.text : white;
-                        font-size: Theme.font-body;
-                        font-weight: 600;
-                    }
-                    rescan-btn := TouchArea {
-                        clicked => { if (root.scanning) { root.cancel-scan(); } else { root.begin-scan(); } }
-                    }
-                }
             }
 
             // Live scan progress (results are summarized by the cards below).
@@ -558,12 +922,15 @@ export component DashboardScreen inherits Rectangle {
                 progress: root.cleaner-progress;
                 status: root.cleaner-status;
                 expanded: root.review-expanded;
+                scanning: root.scanning;
                 clean-all => { root.clean-all(); }
                 open-junk => { root.open-junk(); }
                 open-privacy => { root.open-privacy(); }
                 open-registry => { root.open-registry(); }
                 open-shortcuts => { root.open-junk(); }
                 toggle-expanded => { root.review-expanded = !root.review-expanded; }
+                start-scan => { root.begin-scan(); }
+                cancel-scan => { root.cancel-scan(); }
             }
 
             Card {
@@ -606,25 +973,47 @@ export component DashboardScreen inherits Rectangle {
                     junk-files: root.junk-files;
                     drivers-count: root.drivers-count;
                     drivers-searched: root.drivers-searched;
+                    drivers-online-supported: root.drivers-online-supported;
+                    drivers-searching: root.drivers-searching;
+                    drivers-installing: root.drivers-installing;
+                    drivers-status: root.drivers-status;
+                    drivers-note: root.drivers-note;
                     privacy-count: root.privacy-count;
                     software-count: root.software-count;
                     software-searched: root.software-searched;
+                    software-online-supported: root.software-online-supported;
+                    software-checking: root.software-checking;
+                    software-updating: root.software-updating;
+                    software-status: root.software-status;
+                    software-note: root.software-note;
                     startup-count: root.startup-count;
                     startup-disabled: root.startup-disabled;
                     registry-count: root.registry-count;
                     registry-searched: root.registry-searched;
+                    auto-clean-enabled: root.auto-clean-enabled;
+                    auto-clean-busy: root.auto-clean-busy;
+                    auto-clean-status: root.auto-clean-status;
+                    auto-clean-frequency <=> root.auto-clean-frequency;
+                    auto-clean-day-index <=> root.auto-clean-day-index;
                     show-junk: root.show-junk;
                     show-drivers: root.show-drivers;
                     show-privacy: root.show-privacy;
                     show-software: root.show-software;
                     show-startup: root.show-startup;
                     show-registry: root.show-registry;
+                    show-auto-clean: root.show-auto-clean;
                     open-junk => { root.open-junk(); }
                     open-drivers => { root.open-drivers(); }
                     open-privacy => { root.open-privacy(); }
                     open-software => { root.open-software(); }
                     open-startup => { root.open-startup(); }
                     open-registry => { root.open-registry(); }
+                    check-software => { root.check-software(); }
+                    update-all-software => { root.update-all-software(); }
+                    check-drivers => { root.check-drivers(); }
+                    update-all-drivers => { root.update-all-drivers(); }
+                    auto-clean-toggle => { root.auto-clean-toggle(); }
+                    auto-clean-apply => { root.auto-clean-apply(); }
                 }
                 StatsRail {
                     width: 300px;
@@ -643,25 +1032,47 @@ export component DashboardScreen inherits Rectangle {
                     junk-files: root.junk-files;
                     drivers-count: root.drivers-count;
                     drivers-searched: root.drivers-searched;
+                    drivers-online-supported: root.drivers-online-supported;
+                    drivers-searching: root.drivers-searching;
+                    drivers-installing: root.drivers-installing;
+                    drivers-status: root.drivers-status;
+                    drivers-note: root.drivers-note;
                     privacy-count: root.privacy-count;
                     software-count: root.software-count;
                     software-searched: root.software-searched;
+                    software-online-supported: root.software-online-supported;
+                    software-checking: root.software-checking;
+                    software-updating: root.software-updating;
+                    software-status: root.software-status;
+                    software-note: root.software-note;
                     startup-count: root.startup-count;
                     startup-disabled: root.startup-disabled;
                     registry-count: root.registry-count;
                     registry-searched: root.registry-searched;
+                    auto-clean-enabled: root.auto-clean-enabled;
+                    auto-clean-busy: root.auto-clean-busy;
+                    auto-clean-status: root.auto-clean-status;
+                    auto-clean-frequency <=> root.auto-clean-frequency;
+                    auto-clean-day-index <=> root.auto-clean-day-index;
                     show-junk: root.show-junk;
                     show-drivers: root.show-drivers;
                     show-privacy: root.show-privacy;
                     show-software: root.show-software;
                     show-startup: root.show-startup;
                     show-registry: root.show-registry;
+                    show-auto-clean: root.show-auto-clean;
                     open-junk => { root.open-junk(); }
                     open-drivers => { root.open-drivers(); }
                     open-privacy => { root.open-privacy(); }
                     open-software => { root.open-software(); }
                     open-startup => { root.open-startup(); }
                     open-registry => { root.open-registry(); }
+                    check-software => { root.check-software(); }
+                    update-all-software => { root.update-all-software(); }
+                    check-drivers => { root.check-drivers(); }
+                    update-all-drivers => { root.update-all-drivers(); }
+                    auto-clean-toggle => { root.auto-clean-toggle(); }
+                    auto-clean-apply => { root.auto-clean-apply(); }
                 }
                 StatsRail {
                     total-freed: root.stats-freed;

@@ -343,6 +343,15 @@ export component MainWindow inherits Window {
     in property <bool> dashboard-show-software: true;
     in property <bool> dashboard-show-startup: true;
     in property <bool> dashboard-show-registry: true;
+    in property <bool> dashboard-show-auto-clean: true;
+    // Dashboard Auto-clean widget state (schedule day/frequency mirrors the
+    // Auto-Clean settings so both pages stay in sync).
+    in property <bool> auto-clean-busy: false;
+    in property <string> auto-clean-status: "";
+    in-out property <int> auto-clean-frequency: 0;
+    in-out property <int> auto-clean-day-index: 6;
+    callback auto-clean-toggle();
+    callback auto-clean-apply();
     in property <[SettingCheck]> settings-auto-clean-rows: [];
     in property <[SettingCheck]> settings-auto-clean-browsers: [];
     in property <[SettingOption]> settings-frequency-options: [];
@@ -550,6 +559,28 @@ export component MainWindow inherits Window {
                     show-software: root.dashboard-show-software;
                     show-startup: root.dashboard-show-startup;
                     show-registry: root.dashboard-show-registry;
+                    show-auto-clean: root.dashboard-show-auto-clean;
+                    drivers-online-supported: root.drivers-online-supported;
+                    drivers-searching: root.drivers-searching;
+                    drivers-installing: root.drivers-installing;
+                    drivers-status: root.drivers-status;
+                    drivers-note: root.drivers-storage-note;
+                    software-online-supported: root.software-online-supported;
+                    software-checking: root.software-checking-updates;
+                    software-updating: root.software-updating;
+                    software-status: root.software-status;
+                    software-note: root.software-storage-note;
+                    auto-clean-enabled: root.settings-auto-clean-enabled;
+                    auto-clean-busy: root.auto-clean-busy;
+                    auto-clean-status: root.auto-clean-status;
+                    auto-clean-frequency <=> root.auto-clean-frequency;
+                    auto-clean-day-index <=> root.auto-clean-day-index;
+                    check-software => { root.check-software-updates(); }
+                    update-all-software => { root.update-all-software(); }
+                    check-drivers => { root.check-drivers-online(); }
+                    update-all-drivers => { root.install-all-drivers(); }
+                    auto-clean-toggle => { root.auto-clean-toggle(); }
+                    auto-clean-apply => { root.auto-clean-apply(); }
                     scan: root.scan;
                     scanning: root.scanning;
                     scan-progress: root.scan-progress;

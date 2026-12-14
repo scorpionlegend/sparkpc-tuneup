@@ -120,6 +120,12 @@ const BROWSER_CHECKS: &[CheckSpec] = &[
 
 const OVERVIEW_QUICK: &[CheckSpec] = &[
     CheckSpec {
+        key: "overview_quick_auto_clean",
+        title: "Auto-clean",
+        detail: "Turn automatic cleaning on or off and set its schedule.",
+        default: "1",
+    },
+    CheckSpec {
         key: "overview_quick_junk",
         title: "Junk cleaner",
         detail: "Free up your storage space.",
@@ -340,8 +346,7 @@ fn allowlist(storage: &Storage) -> Vec<SharedString> {
 }
 
 fn apply_state(w: &MainWindow, storage: Option<&Storage>) {
-    let Some(s) = storage else { return };
-    w.set_settings_general_rows(check_model(s, GENERAL_CHECKS));
+    let Some(s) = storage else { return };    w.set_settings_general_rows(check_model(s, GENERAL_CHECKS));
     w.set_settings_language_options(option_model(s, LANGUAGE_OPTIONS));
     w.set_settings_undo_count(s.recent_actions(10_000).map_or(0, |v| v.len() as i32));
     w.set_settings_overview_quick(check_model(s, OVERVIEW_QUICK));
@@ -355,6 +360,7 @@ fn apply_state(w: &MainWindow, storage: Option<&Storage>) {
     w.set_dashboard_show_drivers(read(s, "overview_programs_drivers", "1") == "1");
     w.set_dashboard_show_startup(read(s, "overview_processes_startup", "1") == "1");
     w.set_dashboard_show_registry(read(s, "overview_disks_registry", "1") == "1");
+    w.set_dashboard_show_auto_clean(read(s, "overview_quick_auto_clean", "1") == "1");
     w.set_settings_auto_clean_rows(check_model(s, AUTO_CLEAN_CHECKS));
     w.set_settings_auto_clean_browsers(check_model(s, BROWSER_CHECKS));
     w.set_settings_frequency_options(option_model(s, FREQUENCY_OPTIONS));
@@ -367,9 +373,17 @@ fn apply_state(w: &MainWindow, storage: Option<&Storage>) {
     w.set_settings_shredder_rows(check_model(s, SHREDDER_CHECKS));
     w.set_settings_shred_algorithm_options(option_model(s, SHRED_ALGORITHM_OPTIONS));
     w.set_settings_allowlist(ModelRc::new(VecModel::from(allowlist(s))));
-    w.set_settings_auto_clean_enabled(read(s, "auto_clean_enabled", "0") == "1");
-    w.set_settings_schedule_enabled(schedule::scheduled_enabled());
+    // Auto-clean state is shared with the Dashboard widget.
+    crate::dashboard_ui::refresh_auto_clean(w, s);
     w.set_settings_app_update_mode_options(option_model(s, APP_UPDATE_MODE_OPTIONS));
+}
+
+/// Re-read every persisted setting into the window. Used after changes made
+/// outside the Settings page (for example the Dashboard Auto-clean widget).
+pub(crate) fn refresh_all(w: &MainWindow) {
+    if let Some(s) = open_storage() {
+        apply_state(w, Some(&s));
+    }
 }
 
 /// What to do after a successful update check.
@@ -634,7 +648,8 @@ pub fn init_settings(window: &MainWindow) {
                                 let _ = s.set_setting("auto_clean_frequency", &frequency);
                                 let _ = s.set_setting("auto_clean_day", &day);
                             }
-                            w.set_settings_schedule_enabled(schedule::scheduled_enabled());
+                            // Keep the Dashboard Auto-clean widget in sync.
+                            refresh_all(&w);
                             let status = if enabled && daily {
                                 format!(
                                     "Done — automatic cleaning scheduled daily at {} local time.",
