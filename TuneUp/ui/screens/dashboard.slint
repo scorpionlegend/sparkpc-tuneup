@@ -829,6 +829,11 @@ export component DashboardScreen inherits Rectangle {
                                     drag.last-scroll = flick.content-y;
                                 }
                             }
+                            // Let the wheel scroll the canvas (also while the
+                            // widget is lifted; the next move re-syncs it).
+                            scroll-event(event) => {
+                                return EventResult.reject;
+                            }
                         }
 
                         widget-content := VerticalLayout {
