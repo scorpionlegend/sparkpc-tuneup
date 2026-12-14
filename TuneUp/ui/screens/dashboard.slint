@@ -790,11 +790,6 @@ export component DashboardScreen inherits Rectangle {
     callback auto-clean-toggle();
     callback auto-clean-apply();
 
-    // Floating ghost that follows the pointer while a widget is dragged.
-    property <bool> drag-ghost-visible: false;
-    property <length> drag-ghost-x: 0px;
-    property <length> drag-ghost-y: 0px;
-
     // Width of one widget column (three across, with the page padding and
     // the spacing between cells).
     property <length> cell-width: (root.width - 96px) / 3;
@@ -861,6 +856,9 @@ export component DashboardScreen inherits Rectangle {
         // wide widget can never push the page (and its header buttons) out.
         content-width: flick.width;
         content-height: content.preferred-height;
+        // Mouse drags never scroll (they move widgets); touch drags and the
+        // wheel still do.
+        mouse-drag-pan-enabled: false;
         content := VerticalLayout {
             padding: Theme.space-l;
             spacing: Theme.space-l;
@@ -1149,8 +1147,8 @@ export component DashboardScreen inherits Rectangle {
                 horizontal-stretch: 1;
                 height: root.canvas-height;
                 for entry in root.widgets: Rectangle {
-                    x: entry.x;
-                    y: entry.y;
+                    x: drag.pos-x;
+                    y: drag.pos-y;
                     width: entry.size == 1 ? root.width - 48px : root.cell-width;
                     height: widget-content.preferred-height;
                     border-radius: Theme.radius-card;
@@ -1163,25 +1161,30 @@ export component DashboardScreen inherits Rectangle {
                         drag := TouchArea {
                             enabled: entry.id != "";
                             property <bool> dragging: false;
-                            moved => {
-                                drag.dragging = drag.mouse-x - drag.pressed-x > 6px
-                                    || drag.mouse-x - drag.pressed-x < -6px
-                                    || drag.mouse-y - drag.pressed-y > 6px
-                                    || drag.mouse-y - drag.pressed-y < -6px;
-                                // The ghost shows where the widget will land.
-                                root.drag-ghost-x = snap-column(entry.x + drag.mouse-x - drag.pressed-x);
-                                root.drag-ghost-y = max(0px, entry.y + drag.mouse-y - drag.pressed-y);
-                                root.drag-ghost-visible = drag.dragging;
-                            }
+                            property <length> pos-x: entry.x;
+                            property <length> pos-y: entry.y;
+                            property <length> grab-x: 0px;
+                            property <length> grab-y: 0px;
                             changed pressed => {
-                                if (!drag.pressed && drag.dragging) {
+                                if (drag.pressed) {
                                     drag.dragging = false;
-                                    root.drag-ghost-visible = false;
+                                    drag.grab-x = drag.mouse-x;
+                                    drag.grab-y = drag.mouse-y;
+                                } else if (drag.dragging) {
+                                    drag.dragging = false;
                                     root.widget-action-id = entry.id;
-                                    root.widget-drop-x = root.drag-ghost-x;
-                                    root.widget-drop-y = root.drag-ghost-y;
+                                    root.widget-drop-x = snap-column(drag.pos-x);
+                                    root.widget-drop-y = max(0px, drag.pos-y);
                                     root.drop-widget();
                                 }
+                            }
+                            moved => {
+                                // The pointer keeps its offset inside the
+                                // widget while it moves, so this update is
+                                // stable frame after frame.
+                                drag.pos-x = drag.pos-x + drag.mouse-x - drag.grab-x;
+                                drag.pos-y = drag.pos-y + drag.mouse-y - drag.grab-y;
+                                drag.dragging = true;
                             }
                         }
 
@@ -1511,28 +1514,6 @@ export component DashboardScreen inherits Rectangle {
                 font-size: Theme.font-body;
             }
 
-        }
-    }
-
-    // Floating label that follows the pointer while a widget is dragged.
-    if root.drag-ghost-visible: Rectangle {
-        x: root.drag-ghost-x;
-        y: root.drag-ghost-y;
-        width: 180px;
-        height: 56px;
-        border-radius: 10px;
-        background: Theme.surface-raised;
-        border-width: 1px;
-        border-color: Theme.accent;
-        Text {
-            text: "Move widget";
-            color: Theme.text;
-            font-size: Theme.font-caption;
-            font-weight: 700;
-            width: 100%;
-            height: 100%;
-            horizontal-alignment: center;
-            vertical-alignment: center;
         }
     }
 
