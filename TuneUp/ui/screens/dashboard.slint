@@ -683,13 +683,13 @@ export component DashboardScreen inherits Rectangle {
 
     // Width of one widget column (three across, with the page padding and
     // the spacing between cells).
-    property <length> cell-width: (root.width - 96px) / 3;
+    property <length> cell-width: (root.width - 80px) / 3;
 
     // Snap a widget x position to the nearest column.
     function snap-column(value: length) -> length {
         if (value < cell-width / 2) { return 0px; }
-        if (value < cell-width * 1.5 + Theme.space-l) { return cell-width + Theme.space-l; }
-        return (cell-width + Theme.space-l) * 2;
+        if (value < cell-width * 1.5 + Theme.space-m) { return cell-width + Theme.space-l; }
+        return (cell-width + Theme.space-m) * 2;
     }
 
     // Minimum card height per widget size: square = one cell, portrait =
@@ -750,7 +750,7 @@ export component DashboardScreen inherits Rectangle {
                 }
                 empty-btn := TouchArea {
                     clicked => {
-                        root.widget-cell-step = cell-width + Theme.space-l;
+                        root.widget-cell-step = cell-width + Theme.space-m;
                         root.open-gallery();
                     }
                 }
@@ -1275,7 +1275,7 @@ export component DashboardScreen inherits Rectangle {
                         }
                         plus-btn := TouchArea {
                         clicked => {
-                            root.widget-cell-step = cell-width + Theme.space-l;
+                            root.widget-cell-step = cell-width + Theme.space-m;
                             root.open-gallery();
                         }
                     }

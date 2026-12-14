@@ -157,7 +157,7 @@ pub(crate) fn add_widget(list: &mut Vec<PlacedWidget>, id: &str, size: i32, step
 
 const GRID_COLUMNS: i32 = 3;
 /// Horizontal gap between widget columns (matches the Slint spacing).
-const GRID_GAP: f32 = 24.0;
+const GRID_GAP: f32 = 16.0;
 
 fn widget_span(size: i32) -> i32 {
     if size == SIZE_RECTANGLE {
