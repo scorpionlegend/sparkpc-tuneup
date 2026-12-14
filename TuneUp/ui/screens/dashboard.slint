@@ -1280,16 +1280,23 @@ export component DashboardScreen inherits Rectangle {
                             secondary => { root.open-drivers(); }
                         }
                         if entry.id == "junk": ActionCard {
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             compact: entry.size == 0;
                             icon-id: "junk-cleaner";
                             title: "Junk Cleaner";
-                            amount: root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Open Junk Cleaner to scan";
-                            amount-active: root.junk-files > 0;
+                            amount: root.cleaner-cleaning ? "Cleaning…" : root.junk-files > 0 ? root.junk-size + " (" + root.junk-files + " items) to clean" : "Nothing to clean yet";
+                            amount-active: root.junk-files > 0 && !root.cleaner-cleaning;
                             description: "Free up your storage space.";
-                            action-label: root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
-                            go => { root.open-junk(); }
+                            action-label: root.cleaner-cleaning ? "CLEANING…" : root.junk-files > 0 ? "CLEAN NOW" : "OPEN";
+                            go => {
+                                if (!root.cleaner-cleaning) {
+                                    if (root.junk-files > 0) { root.clean-all(); }
+                                    else { root.open-junk(); }
+                                }
+                            }
                         }
                         if entry.id == "privacy": ActionCard {
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             compact: entry.size == 0;
                             icon-id: "privacy";
                             title: "Privacy";
@@ -1300,6 +1307,7 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-privacy(); }
                         }
                         if entry.id == "startup": ActionCard {
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             compact: entry.size == 0;
                             icon-id: "startup-manager";
                             title: "Startup Manager";
@@ -1310,6 +1318,7 @@ export component DashboardScreen inherits Rectangle {
                             go => { root.open-startup(); }
                         }
                         if entry.id == "registry": ActionCard {
+                            min-height: entry.size == 0 ? (root.width - 96px) / 3 : 80px;
                             compact: entry.size == 0;
                             icon-id: "registry";
                             title: "Registry";
