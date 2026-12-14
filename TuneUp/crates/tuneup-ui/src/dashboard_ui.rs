@@ -569,6 +569,14 @@ mod tests {
     }
 
     #[test]
+    fn third_square_lands_in_the_third_column() {
+        // The real layout: two squares side by side at cell pitch 301.
+        let mut list = parse_widgets("quick-clean:s:0:0,health:s:301:0");
+        assert!(add_widget(&mut list, "junk", 301.0));
+        assert_eq!((list[2].x, list[2].y), (602.0, 0.0));
+    }
+
+    #[test]
     fn add_without_metrics_stacks_below() {
         let mut list: Vec<PlacedWidget> = Vec::new();
         assert!(add_widget(&mut list, "software", 0.0));
