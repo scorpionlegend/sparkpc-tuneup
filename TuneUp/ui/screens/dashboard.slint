@@ -253,10 +253,11 @@ component PillButton inherits Rectangle {
     in property <string> label;
     in property <bool> primary: true;
     in property <bool> enabled: true;
+    in property <bool> compact: false;
     callback clicked();
 
     height: 34px;
-    width: max(label-text.preferred-width + 40px, 90px);
+    width: max(label-text.preferred-width + (root.compact ? 16px : 40px), root.compact ? 64px : 90px);
     border-radius: 17px;
     background: !root.enabled ? Theme.surface-raised
         : root.primary ? (pb.has-hover ? #4fd873 : Theme.healthy)
@@ -388,18 +389,22 @@ component ActionWidget inherits Rectangle {
         }
 
         HorizontalLayout {
-            spacing: Theme.space-s;
-            alignment: root.compact ? center : start;
+            spacing: root.compact ? 8px : Theme.space-s;
+            // Equal spacers on both sides centre the buttons in the card.
+            if root.compact: Rectangle { horizontal-stretch: 1; }
             if root.primary-label != "": PillButton {
                 label: root.primary-label;
+                compact: root.compact;
                 enabled: root.primary-enabled;
                 clicked => { root.primary(); }
             }
             if root.secondary-label != "": PillButton {
                 label: root.secondary-label;
+                compact: root.compact;
                 primary: false;
                 clicked => { root.secondary(); }
             }
+            if root.compact: Rectangle { horizontal-stretch: 1; }
         }
 
         // Square form factor: keep the compact card as tall as it is wide.
@@ -860,29 +865,6 @@ export component DashboardScreen inherits Rectangle {
                     color: Theme.text-faint;
                     font-size: Theme.font-caption;
                     vertical-alignment: center;
-                }
-                Rectangle {
-                    width: 110px;
-                    height: 40px;
-                    border-radius: Theme.radius-control;
-                    background: root.scanning ? Theme.surface : scan-top.has-hover ? Theme.accent-hover : Theme.accent;
-                    border-width: root.scanning ? 1px : 0px;
-                    border-color: Theme.border;
-                    accessible-role: button;
-                    accessible-label: root.scanning ? "Cancel scan" : "Start scan";
-                    Text {
-                        text: root.scanning ? "Cancel" : "Start scan";
-                        color: root.scanning ? Theme.text : white;
-                        font-size: Theme.font-body;
-                        font-weight: 600;
-                        width: 100%;
-                        height: 100%;
-                        horizontal-alignment: center;
-                        vertical-alignment: center;
-                    }
-                    scan-top := TouchArea {
-                        clicked => { if (root.scanning) { root.cancel-scan(); } else { root.begin-scan(); } }
-                    }
                 }
                 Rectangle {
                     width: 96px;
@@ -1453,6 +1435,38 @@ export component DashboardScreen inherits Rectangle {
                             heading: "SYSTEM";
                             for row in root.data.os-rows: KeyValue { label: row.label; value: row.value; }
                         }
+                        }
+
+                        // Remove control: a round x that turns into a
+                        // "REMOVE" pill on hover, like the sidebar rail.
+                        if entry.id != "": Rectangle {
+                            x: parent.width - (remove-ta.has-hover ? 96px : 26px) - 6px;
+                            y: 6px;
+                            width: remove-ta.has-hover ? 96px : 26px;
+                            height: 26px;
+                            border-radius: 13px;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            background: remove-ta.has-hover ? Theme.critical : Theme.surface-raised;
+                            animate width { duration: 200ms; easing: ease-in-out; }
+                            animate x { duration: 200ms; easing: ease-in-out; }
+                            animate background { duration: 200ms; }
+                            Text {
+                                text: remove-ta.has-hover ? "REMOVE" : "×";
+                                color: remove-ta.has-hover ? white : Theme.text-muted;
+                                font-size: remove-ta.has-hover ? Theme.font-caption : 14px;
+                                font-weight: 700;
+                                width: 100%;
+                                height: 100%;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                            remove-ta := TouchArea {
+                                clicked => {
+                                    root.widget-action-id = entry.id;
+                                    root.remove-widget();
+                                }
+                            }
                         }
 
                         // Where the widget will land while dragging.
