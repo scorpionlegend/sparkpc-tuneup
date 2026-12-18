@@ -178,13 +178,15 @@ export struct SoftwareRow {
     installed: string,
 }
 
-// One program upgrade offered by winget.
+// One program upgrade offered by winget. `selected` drives the checkbox used
+// to update only the chosen programs.
 export struct ProgramUpgradeRow {
     id: string,
     name: string,
     current: string,
     available: string,
     source: string,
+    selected: bool,
 }
 
 // ----- Drivers -----

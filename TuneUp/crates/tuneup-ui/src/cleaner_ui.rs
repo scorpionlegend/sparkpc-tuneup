@@ -1,7 +1,7 @@
 //! Junk Cleaner wiring: maps scan results to Slint display data, runs scans and
 //! confirmed cleanups off the UI thread, and logs operations to SQLite.
 
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -32,6 +32,8 @@ pub struct CleanerState {
     pub subtab: String,
     pub shortcuts: Vec<tuneup_core::BrokenShortcut>,
     pub selected_shortcuts: std::collections::HashSet<String>,
+    /// Set by the Cancel button to stop the running scan or cleanup.
+    pub cancel: Arc<AtomicBool>,
 }
 
 pub fn now_unix() -> i64 {
@@ -220,6 +222,46 @@ fn apply_plan(window: &MainWindow, state: &SharedCleanerState) {
     recompute_selected(window, Some(&plan));
 }
 
+/// Scan for junk on a worker thread and apply the current mode/sort/sub-tab to
+/// the results. Shared by the RE-SCAN button and the cleaning-mode pills (a
+/// mode click with no scan yet starts one so the choice has something to
+/// apply to).
+fn start_scan(w: &MainWindow, state: &SharedCleanerState) {
+    if w.get_cleaner_cleaning() {
+        return;
+    }
+    let weak = w.as_weak();
+    let state = state.clone();
+    let flag = match state.lock() {
+        Ok(s) => {
+            s.cancel.store(false, Ordering::Relaxed);
+            s.cancel.clone()
+        }
+        Err(_) => Arc::new(AtomicBool::new(false)),
+    };
+    w.set_cleaner_cleaning(true);
+    w.set_cleaner_progress(0.0);
+    w.set_cleaner_step("Scanning for junk files…".into());
+    w.set_cleaner_result(empty_result());
+
+    std::thread::spawn(move || {
+        let report = scan_all(&flag);
+
+        if let Ok(mut s) = state.lock() {
+            s.plan = Some(report);
+        }
+
+        let _ = weak.upgrade_in_event_loop(move |w| {
+            w.set_cleaner_cleaning(false);
+            apply_plan(&w, &state);
+            w.set_cleaner_last_scan(crate::maintenance_ui::format_datetime(now_unix()).into());
+            if w.get_cleaner_storage_note().is_empty() {
+                w.set_cleaner_storage_note("".into());
+            }
+        });
+    });
+}
+
 fn refresh_shortcut_rows(w: &MainWindow, state: &SharedCleanerState) {
     let (rows, count, all) = {
         let s = state.lock().unwrap();
@@ -269,6 +311,7 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
         subtab: "disk".to_string(),
         shortcuts: Vec::new(),
         selected_shortcuts: std::collections::HashSet::new(),
+        cancel: Arc::new(AtomicBool::new(false)),
     }));
 
     window.set_cleaner_storage_note(note.clone().into());
@@ -279,35 +322,7 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
         let state = state.clone();
         window.on_start_cleaner_scan(move || {
             let Some(w) = weak.upgrade() else { return };
-            if w.get_cleaner_cleaning() {
-                return;
-            }
-            let flag = Arc::new(AtomicBool::new(false));
-            w.set_cleaner_cleaning(true);
-            w.set_cleaner_progress(0.0);
-            w.set_cleaner_step("Scanning for junk files…".into());
-            w.set_cleaner_result(empty_result());
-
-            let weak = weak.clone();
-            let state = state.clone();
-            std::thread::spawn(move || {
-                let report = scan_all(&flag);
-
-                if let Ok(mut s) = state.lock() {
-                    s.plan = Some(report);
-                }
-
-                let _ = weak.upgrade_in_event_loop(move |w| {
-                    w.set_cleaner_cleaning(false);
-                    apply_plan(&w, &state);
-                    w.set_cleaner_last_scan(
-                        crate::maintenance_ui::format_datetime(now_unix()).into(),
-                    );
-                    if w.get_cleaner_storage_note().is_empty() {
-                        w.set_cleaner_storage_note("".into());
-                    }
-                });
-            });
+            start_scan(&w, &state);
         });
     }
 
@@ -329,7 +344,13 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
             let weak = weak.clone();
             let state = state.clone();
             std::thread::spawn(move || {
-                let flag = Arc::new(AtomicBool::new(false));
+                let flag = match state.lock() {
+                    Ok(s) => {
+                        s.cancel.store(false, Ordering::Relaxed);
+                        s.cancel.clone()
+                    }
+                    Err(_) => Arc::new(AtomicBool::new(false)),
+                };
                 let report = scan_all(&flag);
                 let safe = [
                     CleanCategoryId::TempFiles,
@@ -502,7 +523,14 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
             let state = state.clone();
             let storage_note = w.get_cleaner_storage_note();
             std::thread::spawn(move || {
-                let result = delete_items(&items, &AtomicBool::new(false));
+                let cancel = match state.lock() {
+                    Ok(s) => {
+                        s.cancel.store(false, Ordering::Relaxed);
+                        s.cancel.clone()
+                    }
+                    Err(_) => Arc::new(AtomicBool::new(false)),
+                };
+                let result = delete_items(&items, &cancel);
 
                 // Update the plan: remove anything that no longer exists (deleted
                 // or already missing), keeping only files still present or that
@@ -562,6 +590,19 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
         });
     }
 
+    // ----- Cancel the running scan or cleanup -----
+    {
+        let weak = window.as_weak();
+        let state = state.clone();
+        window.on_cancel_cleaner(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if let Ok(s) = state.lock() {
+                s.cancel.store(true, Ordering::Relaxed);
+            }
+            w.set_cleaner_step("Cancelling…".into());
+        });
+    }
+
     // ----- Cleaning mode (Basic / Full / Custom) -----
     {
         let weak = window.as_weak();
@@ -569,10 +610,19 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
         window.on_cleaning_mode_changed(move || {
             let Some(w) = weak.upgrade() else { return };
             let mode = w.get_cleaner_cleaning_mode().to_string();
-            if let Ok(mut s) = state.lock() {
-                s.mode = mode;
-            }
+            let has_plan = match state.lock() {
+                Ok(mut s) => {
+                    s.mode = mode;
+                    s.plan.is_some()
+                }
+                Err(_) => true,
+            };
             apply_plan(&w, &state);
+            // Nothing scanned yet: the mode has no categories to select, so
+            // run the scan the user would otherwise have to trigger first.
+            if !has_plan && !w.get_cleaner_cleaning() {
+                start_scan(&w, &state);
+            }
         });
     }
 
@@ -769,7 +819,57 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
 
 #[cfg(test)]
 mod tests {
-    use tuneup_cleaner::CleanResult;
+    use super::*;
+    use tuneup_cleaner::{CleanCategoryId, CleanCategoryResult, CleanPlan, CleanResult};
+
+    fn sample_plan() -> CleanPlan {
+        let results = CleanCategoryId::ALL
+            .iter()
+            .map(|c| CleanCategoryResult {
+                category: *c,
+                items: vec![],
+                total_bytes: 1,
+                total_files: 1,
+                error: None,
+            })
+            .collect();
+        CleanPlan {
+            results,
+            total_bytes: 5,
+            total_files: 5,
+        }
+    }
+
+    fn selected(items: &[CleanCategoryItem], id: &str) -> bool {
+        items
+            .iter()
+            .find(|i| i.id.as_str() == id)
+            .map(|i| i.selected)
+            .unwrap_or(false)
+    }
+
+    #[test]
+    fn cleaning_modes_select_expected_categories() {
+        let plan = sample_plan();
+        let none = std::collections::HashSet::new();
+
+        let basic = build_items(&plan, "BASIC", "size", &none, "disk");
+        assert!(selected(&basic, "temp-files"));
+        assert!(selected(&basic, "app-caches"));
+        assert!(selected(&basic, "thumbnail-caches"));
+        // Basic deliberately leaves the Recycle Bin alone.
+        assert!(!selected(&basic, "recycle-bin"));
+
+        let full = build_items(&plan, "FULL", "size", &none, "disk");
+        assert!(selected(&full, "recycle-bin"));
+        assert!(selected(&full, "temp-files"));
+
+        let preserved: std::collections::HashSet<String> =
+            ["recycle-bin".to_string()].into();
+        let custom = build_items(&plan, "CUSTOM", "size", &preserved, "disk");
+        assert!(selected(&custom, "recycle-bin"));
+        assert!(!selected(&custom, "temp-files"));
+    }
 
     #[test]
     fn summarize_reports_deleted_bytes() {

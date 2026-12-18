@@ -195,9 +195,15 @@ export component MainWindow inherits Window {
     in property <string> software-last-scan: "";
     in-out property <bool> software-auto-update: false;
     in-out property <string> software-sort-id: "name";
+    in property <int> software-selected-updates-count: 0;
+    in-out property <bool> software-select-all-updates: false;
+    in-out property <string> software-update-toggle-id: "";
     callback check-software-updates();
     callback update-software();
     callback update-all-software();
+    callback toggle-software-update();
+    callback select-all-software-updates();
+    callback update-selected-software();
     callback uninstall-software();
     callback sort-software();
     callback toggle-software-auto-update();
@@ -708,11 +714,17 @@ export component MainWindow inherits Window {
                     last-scan: root.software-last-scan;
                     auto-update <=> root.software-auto-update;
                     sort-id <=> root.software-sort-id;
+                    selected-updates-count: root.software-selected-updates-count;
+                    select-all-updates <=> root.software-select-all-updates;
+                    update-toggle-id <=> root.software-update-toggle-id;
                     refresh => { root.refresh-software(); }
                     search => { root.search-software(); }
                     check-updates => { root.check-software-updates(); }
                     update-program => { root.update-software(); }
                     update-all => { root.update-all-software(); }
+                    toggle-update => { root.toggle-software-update(); }
+                    select-all-updates-changed => { root.select-all-software-updates(); }
+                    update-selected => { root.update-selected-software(); }
                     uninstall-program => { root.uninstall-software(); }
                     sort-changed => { root.sort-software(); }
                     toggle-auto-update => { root.toggle-software-auto-update(); }
@@ -924,6 +936,28 @@ export component MainWindow inherits Window {
             current <=> root.current-page;
         }
     }
+
+        // Global update toast: launch-time update checks run outside the
+        // Settings page, so surface their status over any page.
+        if root.settings-update-busy && root.settings-update-status != "": Rectangle {
+            x: parent.width - self.width - 20px;
+            y: parent.height - self.height - 20px;
+            width: min(360px, parent.width - 40px);
+            height: update-toast-text.preferred-height + 28px;
+            border-radius: 12px;
+            background: Theme.surface-raised;
+            border-width: 1px;
+            border-color: Theme.border;
+            update-toast-text := Text {
+                x: 14px;
+                y: 14px;
+                width: parent.width - 28px;
+                text: root.settings-update-status;
+                color: Theme.text;
+                font-size: Theme.font-caption;
+                wrap: word-wrap;
+            }
+        }
     }
 }
 

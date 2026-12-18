@@ -1,4 +1,5 @@
 import { Theme } from "../styles/theme.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
 import { Card, UsageBar } from "../components/card.slint";
 import { NavIcon } from "../components/navigation.slint";
 import { ProgramUpgradeRow, SoftwareRow } from "../models.slint";
@@ -24,12 +25,19 @@ export component SoftwareScreen inherits Rectangle {
     in-out property <string> uninstall-id: "";
     in-out property <string> sort-id: "name";
     in-out property <bool> auto-update: false;
+    // Per-program update selection (tick rows, then Update selected).
+    in property <int> selected-updates-count: 0;
+    in-out property <bool> select-all-updates: false;
+    in-out property <string> update-toggle-id: "";
 
     callback refresh();
     callback search();
     callback check-updates();
     callback update-program();
     callback update-all();
+    callback toggle-update();
+    callback select-all-updates-changed();
+    callback update-selected();
     callback uninstall-program();
     callback sort-changed();
     callback toggle-auto-update();
@@ -43,6 +51,7 @@ export component SoftwareScreen inherits Rectangle {
     property <bool> busy: root.refreshing || root.checking-updates || root.updating || root.uninstalling;
     property <string> confirm-update-id: "";
     property <bool> confirm-all: false;
+    property <bool> confirm-selected: false;
     property <string> confirm-uninstall-id: "";
     // Ticks while busy so the status text/bar visibly animate.
     property <int> busy-tick: 0;
@@ -58,6 +67,11 @@ export component SoftwareScreen inherits Rectangle {
     changed updates => {
         root.confirm-update-id = "";
         root.confirm-all = false;
+        root.confirm-selected = false;
+    }
+
+    changed selected-updates-count => {
+        root.confirm-selected = false;
     }
 
     changed entries => {
@@ -68,7 +82,7 @@ export component SoftwareScreen inherits Rectangle {
         root.search();
     }
 
-    Flickable {
+    ScrollArea {
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding: Theme.space-l;
@@ -165,6 +179,7 @@ export component SoftwareScreen inherits Rectangle {
                     background: root.selected-subtab == "updater" ? Theme.accent-soft : transparent;
                     HorizontalLayout {
                         alignment: center;
+                        cross-axis-alignment: center;
                         spacing: 6px;
                         NavIcon { icon-id: "software"; tint: root.selected-subtab == "updater" ? Theme.accent : Theme.text-muted; }
                         Text { text: "Software Updater"; color: root.selected-subtab == "updater" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "updater" ? 700 : 400; vertical-alignment: center; }
@@ -183,6 +198,7 @@ export component SoftwareScreen inherits Rectangle {
                     background: root.selected-subtab == "sleep" ? Theme.accent-soft : transparent;
                     HorizontalLayout {
                         alignment: center;
+                        cross-axis-alignment: center;
                         spacing: 6px;
                         NavIcon { icon-id: "performance"; tint: root.selected-subtab == "sleep" ? Theme.accent : Theme.text-muted; }
                         Text { text: "Sleep Mode"; color: root.selected-subtab == "sleep" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "sleep" ? 700 : 400; vertical-alignment: center; }
@@ -201,6 +217,7 @@ export component SoftwareScreen inherits Rectangle {
                     background: root.selected-subtab == "simulator" ? Theme.accent-soft : transparent;
                     HorizontalLayout {
                         alignment: center;
+                        cross-axis-alignment: center;
                         spacing: 6px;
                         NavIcon { icon-id: "duplicates"; tint: root.selected-subtab == "simulator" ? Theme.accent : Theme.text-muted; }
                         Text { text: "Uninstall Simulator"; color: root.selected-subtab == "simulator" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "simulator" ? 700 : 400; vertical-alignment: center; }
@@ -219,6 +236,7 @@ export component SoftwareScreen inherits Rectangle {
                     background: root.selected-subtab == "uninstaller" ? Theme.accent-soft : transparent;
                     HorizontalLayout {
                         alignment: center;
+                        cross-axis-alignment: center;
                         spacing: 6px;
                         NavIcon { icon-id: "junk-cleaner"; tint: root.selected-subtab == "uninstaller" ? Theme.accent : Theme.text-muted; }
                         Text { text: "App Uninstaller"; color: root.selected-subtab == "uninstaller" ? Theme.text : Theme.text-muted; font-size: Theme.font-body; font-weight: root.selected-subtab == "uninstaller" ? 700 : 400; vertical-alignment: center; }
@@ -499,7 +517,68 @@ export component SoftwareScreen inherits Rectangle {
                     wrap: word-wrap;
                 }
                 if root.updates.length > 0: HorizontalLayout {
-                    alignment: end;
+                    spacing: Theme.space-s;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.select-all-updates = !root.select-all-updates;
+                            root.select-all-updates-changed();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: root.select-all-updates ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if root.select-all-updates: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+                    Text {
+                        text: root.selected-updates-count + " of " + root.updates.length + " selected";
+                        color: Theme.text-muted;
+                        font-size: Theme.font-body;
+                        vertical-alignment: center;
+                        horizontal-stretch: 1;
+                        overflow: elide;
+                    }
+                    Rectangle {
+                        width: root.confirm-selected ? 172px : 140px;
+                        height: 38px;
+                        border-radius: Theme.radius-control;
+                        background: root.confirm-selected ? Theme.critical.with-alpha(0.18) : sel-btn.has-hover ? Theme.surface-raised : Theme.surface;
+                        border-width: 1px;
+                        border-color: root.confirm-selected ? Theme.critical : Theme.border;
+                        accessible-role: button;
+                        accessible-label: root.confirm-selected ? "Confirm update selected programs" : "Update selected programs";
+                        Text {
+                            text: root.confirm-selected ? "Confirm update?" : "Update selected";
+                            color: root.confirm-selected ? Theme.critical : root.selected-updates-count == 0 ? Theme.text-faint : Theme.text;
+                            font-size: Theme.font-body;
+                            font-weight: root.confirm-selected ? 700 : 400;
+                        }
+                        sel-btn := TouchArea {
+                            enabled: !root.busy && root.selected-updates-count > 0;
+                            clicked => {
+                                if (root.confirm-selected) {
+                                    root.confirm-selected = false;
+                                    root.update-selected();
+                                } else {
+                                    root.confirm-selected = true;
+                                }
+                            }
+                        }
+                    }
                     Rectangle {
                         width: root.confirm-all ? 172px : 116px;
                         height: 38px;
@@ -530,8 +609,35 @@ export component SoftwareScreen inherits Rectangle {
                 }
                 for upd in root.updates: HorizontalLayout {
                     spacing: Theme.space-s;
+                    TouchArea {
+                        width: 20px;
+                        enabled: !root.busy;
+                        clicked => {
+                            root.update-toggle-id = upd.id;
+                            root.toggle-update();
+                        }
+                        Rectangle {
+                            width: 20px;
+                            height: 20px;
+                            y: 2px;
+                            border-radius: Theme.radius-control / 2;
+                            background: upd.selected ? Theme.accent : Theme.surface-raised;
+                            border-width: 1px;
+                            border-color: Theme.border;
+                            animate background { duration: Theme.anim; }
+                            if upd.selected: Text {
+                                text: "✓";
+                                color: white;
+                                font-size: 12px;
+                                font-weight: 800;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        min-width: 0px;
                         spacing: 2px;
                         Text { text: upd.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
                         Text {
@@ -666,15 +772,21 @@ export component SoftwareScreen inherits Rectangle {
                     }
                     VerticalLayout {
                         horizontal-stretch: 1;
+                        min-width: 0px;
                         spacing: 2px;
-                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; }
+                        Text { text: entry.name; color: Theme.text; font-size: Theme.font-body; font-weight: 600; wrap: word-wrap; overflow: elide; }
                         Text {
                             text: (entry.publisher != "" ? entry.publisher : "Publisher not reported") + (entry.version != "" ? " · v" + entry.version : "");
                             color: Theme.text-muted;
                             font-size: Theme.font-caption;
                             wrap: word-wrap;
+                            overflow: elide;
                         }
-                        Text { text: entry.location; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; }
+                        // Install paths often contain no spaces, so word-wrap
+                        // alone gives them a huge minimum width and pushes
+                        // the date/size columns (and UNINSTALL) out of the
+                        // container. Eliding keeps the column shrinkable.
+                        Text { text: entry.location; color: Theme.text-faint; font-size: Theme.font-caption; wrap: word-wrap; overflow: elide; }
                     }
                     Text {
                         text: entry.installed;

@@ -11,6 +11,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 
+use rusqlite::types::Value;
 use rusqlite::{Connection, OpenFlags};
 
 /// Category of privacy trace.
@@ -103,6 +104,29 @@ pub struct PrivacyCleanError {
     pub message: String,
 }
 
+/// User preferences that narrow what a privacy cleanup removes.
+///
+/// The defaults remove everything the scanned items contain. When an age is
+/// set, only database rows older than that are deleted; when an allowlist is
+/// set, cookies for those sites (and their subdomains) are kept.
+#[derive(Debug, Clone, Default)]
+pub struct PrivacyFilter {
+    /// Site domains whose cookies must survive (e.g. "example.com").
+    pub cookie_allowlist: Vec<String>,
+    /// Keep cookies newer than this many days.
+    pub cookie_age_days: Option<u32>,
+    /// Keep history entries newer than this many days.
+    pub history_age_days: Option<u32>,
+}
+
+impl PrivacyFilter {
+    pub fn is_empty(&self) -> bool {
+        self.cookie_allowlist.is_empty()
+            && self.cookie_age_days.is_none()
+            && self.history_age_days.is_none()
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum BrowserFamily {
     Chromium,
@@ -134,9 +158,18 @@ pub fn scan_traces() -> Vec<PrivacyTrace> {
 /// (usually a locked database because the browser is still running) are
 /// collected and reported, never hidden.
 pub fn clean_traces(items: &[PrivacyTrace]) -> PrivacyCleanResult {
+    clean_traces_filtered(items, &PrivacyFilter::default())
+}
+
+/// Clean the given items while honouring the user's cookie/history
+/// preferences. See [`PrivacyFilter`].
+pub fn clean_traces_filtered(
+    items: &[PrivacyTrace],
+    filter: &PrivacyFilter,
+) -> PrivacyCleanResult {
     let mut result = PrivacyCleanResult::default();
     for item in items {
-        match clean_one(item) {
+        match clean_one(item, filter) {
             Ok(outcome) => {
                 result.cleared_items += 1;
                 result.records_deleted += outcome.records;
@@ -160,10 +193,10 @@ struct CleanOutcome {
     bytes: u64,
 }
 
-fn clean_one(item: &PrivacyTrace) -> Result<CleanOutcome, String> {
+fn clean_one(item: &PrivacyTrace, filter: &PrivacyFilter) -> Result<CleanOutcome, String> {
     match &item.action {
         PrivacyAction::SqlRows { db, statements } => {
-            let records = clean_sql_rows(db, statements)?;
+            let records = clean_sql_rows(db, statements, item.kind, filter)?;
             Ok(CleanOutcome {
                 records,
                 bytes: 0,
@@ -200,7 +233,12 @@ fn clean_one(item: &PrivacyTrace) -> Result<CleanOutcome, String> {
 /// statements whose table does not exist in this database version.
 /// Returns the number of rows deleted. VACUUM is attempted afterwards
 /// (best effort) so the file actually shrinks.
-fn clean_sql_rows(db: &std::path::Path, statements: &[&'static str]) -> Result<u64, String> {
+fn clean_sql_rows(
+    db: &std::path::Path,
+    statements: &[&'static str],
+    kind: PrivacyKind,
+    filter: &PrivacyFilter,
+) -> Result<u64, String> {
     if !db.is_file() {
         return Err("The database file no longer exists.".to_string());
     }
@@ -227,8 +265,87 @@ fn clean_sql_rows(db: &std::path::Path, statements: &[&'static str]) -> Result<u
         if !exists {
             continue;
         }
+
+        let mut sql = stmt.trim_end_matches(';').to_string();
+        let mut params: Vec<Value> = Vec::new();
+        let mut conditions: Vec<String> = Vec::new();
+        let columns = if filter.is_empty() {
+            Vec::new()
+        } else {
+            table_columns(&tx, table)
+        };
+
+        match kind {
+            PrivacyKind::Cookies => {
+                if !filter.cookie_allowlist.is_empty() {
+                    if let Some(host) = find_column(&columns, &["host_key", "host"]) {
+                        let mut keep: Vec<String> = Vec::new();
+                        for site in &filter.cookie_allowlist {
+                            let site = site
+                                .trim()
+                                .trim_start_matches('.')
+                                .to_lowercase();
+                            if site.is_empty() {
+                                continue;
+                            }
+                            keep.push(format!("\"{host}\" = ?"));
+                            params.push(Value::Text(site.clone()));
+                            keep.push(format!("\"{host}\" LIKE ?"));
+                            params.push(Value::Text(format!("%.{site}")));
+                        }
+                        if !keep.is_empty() {
+                            conditions.push(format!("NOT ({})", keep.join(" OR ")));
+                        }
+                    }
+                }
+                if let Some(days) = filter.cookie_age_days {
+                    let Some(time) = find_column(
+                        &columns,
+                        &["last_access_utc", "lastAccessed", "creation_utc", "creationTime"],
+                    ) else {
+                        // No timestamp: deleting would ignore the age
+                        // preference, so leave this table alone.
+                        continue;
+                    };
+                    conditions.push(format!("\"{time}\" < ?"));
+                    params.push(Value::Integer(cutoff_micros(time, days)));
+                }
+            }
+            PrivacyKind::History => {
+                if let Some(days) = filter.history_age_days {
+                    let Some(time) = find_column(
+                        &columns,
+                        &[
+                            "last_visit_time",
+                            "visit_time",
+                            "last_visit_date",
+                            "visit_date",
+                            "start_time",
+                        ],
+                    ) else {
+                        // No timestamp: deleting these would ignore the
+                        // "older than" preference, so leave them alone.
+                        continue;
+                    };
+                    conditions.push(format!("\"{time}\" < ?"));
+                    params.push(Value::Integer(cutoff_micros(time, days)));
+                }
+            }
+            _ => {}
+        }
+
+        if !conditions.is_empty() {
+            let upper = sql.to_uppercase();
+            if upper.contains(" WHERE ") {
+                sql.push_str(" AND ");
+            } else {
+                sql.push_str(" WHERE ");
+            }
+            sql.push_str(&conditions.join(" AND "));
+        }
+
         deleted += tx
-            .execute(stmt, [])
+            .execute(&sql, rusqlite::params_from_iter(params.into_iter()))
             .map_err(|e| format!("Cleaning failed (browser still running?): {e}"))?
             as u64;
     }
@@ -236,6 +353,43 @@ fn clean_sql_rows(db: &std::path::Path, statements: &[&'static str]) -> Result<u
         .map_err(|e| format!("Could not save the changes: {e}"))?;
     let _ = conn.execute_batch("VACUUM");
     Ok(deleted)
+}
+
+fn table_columns(conn: &Connection, table: &str) -> Vec<String> {
+    let mut columns = Vec::new();
+    if let Ok(mut stmt) = conn.prepare(&format!("PRAGMA table_info(\"{table}\")")) {
+        if let Ok(rows) = stmt.query_map([], |row| row.get::<_, String>(1)) {
+            columns.extend(rows.flatten());
+        }
+    }
+    columns
+}
+
+fn find_column<'a>(columns: &'a [String], candidates: &[&str]) -> Option<&'a str> {
+    candidates.iter().find_map(|candidate| {
+        columns
+            .iter()
+            .find(|column| column.eq_ignore_ascii_case(candidate))
+            .map(String::as_str)
+    })
+}
+
+/// Cutoff in the timestamp unit used by `column`, microseconds.
+fn cutoff_micros(column: &str, days: u32) -> i64 {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_micros() as i64)
+        .unwrap_or(0);
+    let cutoff = now - i64::from(days) * 86_400 * 1_000_000;
+    // Chromium stores microseconds since 1601-01-01; Firefox uses the Unix
+    // epoch. The column name tells us which one this table uses.
+    let chromium_epoch = column.ends_with("_utc")
+        || matches!(column, "visit_time" | "last_visit_time" | "start_time");
+    if chromium_epoch {
+        cutoff + 11_644_473_600 * 1_000_000
+    } else {
+        cutoff
+    }
 }
 
 fn sqlite_count(db: &std::path::Path, table: &str) -> Option<u64> {
@@ -793,6 +947,140 @@ mod tests {
             .unwrap();
         assert_eq!(places, 1, "bookmarked place must survive");
         assert_eq!(visits, 0);
+        drop(conn);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cookie_allowlist_and_age_keep_matching_and_recent_rows() {
+        let dir = scratch_dir("cookie-filter");
+        let db = dir.join("Cookies");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE cookies (host_key TEXT, name TEXT, last_access_utc INTEGER);",
+            )
+            .unwrap();
+            let now = cutoff_micros("last_access_utc", 0);
+            let old = cutoff_micros("last_access_utc", 30);
+            for (host, stamp) in [
+                ("allowed.example.com", old),
+                ("sub.allowed.example.com", old),
+                ("other.example.com", old),
+                ("recent.example.com", now),
+            ] {
+                conn.execute(
+                    "INSERT INTO cookies VALUES (?1, 'id', ?2)",
+                    rusqlite::params![host, stamp],
+                )
+                .unwrap();
+            }
+        }
+
+        let trace = PrivacyTrace {
+            id: "cookies".into(),
+            browser: "Google Chrome".into(),
+            profile: "Default".into(),
+            kind: PrivacyKind::Cookies,
+            count: Some(4),
+            size_bytes: 0,
+            action: PrivacyAction::SqlRows {
+                db: db.clone(),
+                statements: vec!["DELETE FROM cookies"],
+            },
+        };
+        let filter = PrivacyFilter {
+            cookie_allowlist: vec!["allowed.example.com".into()],
+            cookie_age_days: Some(7),
+            history_age_days: None,
+        };
+        let result = clean_traces_filtered(std::slice::from_ref(&trace), &filter);
+        assert_eq!(result.failed_items, 0, "errors: {:?}", result.errors);
+
+        let conn = Connection::open(&db).unwrap();
+        let mut hosts: Vec<String> = conn
+            .prepare("SELECT host_key FROM cookies ORDER BY host_key")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .flatten()
+            .collect();
+        hosts.sort();
+        assert_eq!(
+            hosts,
+            ["allowed.example.com", "recent.example.com", "sub.allowed.example.com"]
+        );
+        drop(conn);
+
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn history_age_keeps_recent_rows_and_untimed_tables() {
+        let dir = scratch_dir("history-filter");
+        let db = dir.join("History");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE urls (id INTEGER PRIMARY KEY, url TEXT, last_visit_time INTEGER);
+                 CREATE TABLE visits (id INTEGER PRIMARY KEY, url INTEGER, visit_time INTEGER);
+                 CREATE TABLE downloads (id INTEGER PRIMARY KEY, start_time INTEGER);
+                 CREATE TABLE keyword_search_terms (keyword_id INTEGER PRIMARY KEY);",
+            )
+            .unwrap();
+            let now = cutoff_micros("last_visit_time", 0);
+            let old = cutoff_micros("last_visit_time", 30);
+            conn.execute(
+                "INSERT INTO urls VALUES (1, 'old', ?1), (2, 'new', ?2)",
+                rusqlite::params![old, now],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO visits VALUES (1, 1, ?1), (2, 2, ?2)",
+                rusqlite::params![old, now],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO downloads VALUES (1, ?1), (2, ?2)",
+                rusqlite::params![old, now],
+            )
+            .unwrap();
+            conn.execute("INSERT INTO keyword_search_terms VALUES (1)", [])
+                .unwrap();
+        }
+
+        let trace = PrivacyTrace {
+            id: "history".into(),
+            browser: "Google Chrome".into(),
+            profile: "Default".into(),
+            kind: PrivacyKind::History,
+            count: Some(2),
+            size_bytes: 0,
+            action: PrivacyAction::SqlRows {
+                db: db.clone(),
+                statements: vec![
+                    "DELETE FROM visits",
+                    "DELETE FROM urls",
+                    "DELETE FROM downloads",
+                    "DELETE FROM keyword_search_terms",
+                ],
+            },
+        };
+        let filter = PrivacyFilter {
+            history_age_days: Some(7),
+            ..PrivacyFilter::default()
+        };
+        let result = clean_traces_filtered(std::slice::from_ref(&trace), &filter);
+        assert_eq!(result.failed_items, 0, "errors: {:?}", result.errors);
+
+        let conn = Connection::open(&db).unwrap();
+        for table in ["urls", "visits", "downloads", "keyword_search_terms"] {
+            let count: i64 = conn
+                .query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |row| row.get(0))
+                .unwrap();
+            assert_eq!(count, 1, "{table} should keep its recent/untimed row");
+        }
         drop(conn);
 
         std::fs::remove_dir_all(&dir).unwrap();

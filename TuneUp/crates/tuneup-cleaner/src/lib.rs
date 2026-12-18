@@ -15,7 +15,7 @@ pub use model::{
 };
 pub use delete::{delete_items, delete_paths, shred_paths, summarize};
 pub use privacy::{
-    clean_traces, scan_traces, PrivacyAction, PrivacyCleanError, PrivacyCleanResult,
-    PrivacyKind, PrivacyTrace,
+    clean_traces, clean_traces_filtered, scan_traces, PrivacyAction, PrivacyCleanError,
+    PrivacyCleanResult, PrivacyFilter, PrivacyKind, PrivacyTrace,
 };
 pub use scan::scan_all;

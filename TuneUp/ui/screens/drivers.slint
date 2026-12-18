@@ -1,4 +1,5 @@
 import { Theme } from "../styles/theme.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
 import { Card, Badge, KeyValue, UsageBar } from "../components/card.slint";
 import { DriverDeviceRow, DriverUpdateRow } from "../models.slint";
 
@@ -67,7 +68,7 @@ export component DriversScreen inherits Rectangle {
         root.confirm-all = false;
     }
 
-    Flickable {
+    ScrollArea {
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding: Theme.space-l;

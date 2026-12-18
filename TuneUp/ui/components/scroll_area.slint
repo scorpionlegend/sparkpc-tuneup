@@ -1,0 +1,13 @@
+// Vertical scroll area with a visible scrollbar (shown when the content is
+// taller than the viewport). Use it instead of a bare Flickable so long lists
+// are discoverable and draggable, not just wheel-scrollable.
+import { ScrollView } from "std-widgets.slint";
+
+export component ScrollArea inherits ScrollView {
+    vertical-scrollbar-policy: ScrollBarPolicy.as-needed;
+    horizontal-scrollbar-policy: ScrollBarPolicy.always-off;
+    // Vertical-only scrolling: never let long unbreakable text (install
+    // paths, registry keys, …) widen the page past the viewport. The content
+    // reflows to the visible width instead of pushing columns off-screen.
+    content-width: self.width;
+}

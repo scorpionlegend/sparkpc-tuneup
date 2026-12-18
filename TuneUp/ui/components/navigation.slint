@@ -80,6 +80,9 @@ export component Sidebar inherits Rectangle {
                         // Icons stay at the same x in both states (like AVG):
                         // never re-centre, or the icon jumps sideways.
                         alignment: start;
+                        // Fixed-size icons are top-aligned by default; centre
+                        // them against the row's vertically centred label.
+                        cross-axis-alignment: center;
                         NavIcon {
                             icon-id: item.id;
                             tint: i == root.current ? Theme.accent : Theme.text-faint;
@@ -135,6 +138,7 @@ export component Sidebar inherits Rectangle {
                 padding-right: 14px;
                 spacing: 12px;
                 alignment: start;
+                cross-axis-alignment: center;
                 NavIcon {
                     icon-id: "settings";
                     tint: root.current >= root.items.length ? Theme.accent : Theme.text-faint;

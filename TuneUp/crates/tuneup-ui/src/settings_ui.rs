@@ -180,7 +180,7 @@ const UPDATE_MODE_OPTIONS: &[OptionSpec] = &[
     OptionSpec {
         group: "software_update_mode",
         value: "NOTIFY",
-        label: "Pre-download updates",
+        label: "Notify me about updates",
         default: "MANUAL",
     },
     OptionSpec {
@@ -406,10 +406,22 @@ fn start_download(w: &MainWindow, install_when_done: bool) {
             w.set_settings_update_busy(false);
             match result {
                 Ok(_) if install_when_done && !cfg!(debug_assertions) => {
-                    w.set_settings_update_status("Installing update…".into());
+                    // Keep the busy state on so the global update toast stays
+                    // visible while the installer takes over.
+                    w.set_settings_update_busy(true);
+                    w.set_settings_update_status(
+                        "Update ready — installing and restarting SparkPC…".into(),
+                    );
                     // Hiding the window ends the UI loop; main() then runs the
-                    // installer once this process is done with the exe.
-                    let _ = w.hide();
+                    // installer once this process is done with the exe. Give
+                    // the message a moment to paint first so the window does
+                    // not seem to vanish for no reason.
+                    let weak = w.as_weak();
+                    slint::Timer::single_shot(std::time::Duration::from_millis(1500), move || {
+                        if let Some(w) = weak.upgrade() {
+                            let _ = w.hide();
+                        }
+                    });
                 }
                 Ok(_) if install_when_done => {
                     w.set_settings_update_status(
@@ -485,7 +497,7 @@ pub fn init_settings(window: &MainWindow) {
                 }
                 apply_state(&w, Some(&s));
             }
-            // Apply the newly chosen app update mode right away.
+            // Apply the newly chosen update modes right away.
             if let Some((group, value)) = key.split_once('|') {
                 if group == SETTING_APP_UPDATE_MODE {
                     match value {
@@ -493,6 +505,10 @@ pub fn init_settings(window: &MainWindow) {
                         "ON_CLOSE" => start_check(&w, AfterCheck::Download),
                         _ => {}
                     }
+                }
+                // "Notify me": list program updates now without installing.
+                if group == SETTING_UPDATE_MODE && value == "NOTIFY" {
+                    w.invoke_check_software_updates();
                 }
             }
         });

@@ -399,7 +399,10 @@ pub fn run_scheduled_maintenance() {
             })
             .collect();
         if !traces.is_empty() {
-            let res = tuneup_cleaner::clean_traces(&traces);
+            let res = tuneup_cleaner::clean_traces_filtered(
+                &traces,
+                &crate::privacy_ui::current_filter(),
+            );
             detail.push_str(&format!(
                 " Privacy: {} item(s) cleared, {} record(s), {} freed, {} failed.",
                 res.cleared_items,

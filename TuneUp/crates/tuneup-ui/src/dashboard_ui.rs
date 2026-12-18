@@ -244,7 +244,8 @@ pub(crate) fn set_widget_size(list: &mut [PlacedWidget], id: &str, size: i32) ->
     true
 }
 
-/// Place a widget at a new position (from a drag).
+/// Place a widget at a new position (from a drag). The UI has already
+/// snapped the position to the grid before calling this.
 pub(crate) fn drop_widget(list: &mut [PlacedWidget], id: &str, x: f32, y: f32) -> bool {
     let Some(entry) = list.iter_mut().find(|w| w.id == id) else {
         return false;
@@ -397,6 +398,26 @@ pub fn init_dashboard(window: &MainWindow, gallery: &std::rc::Rc<crate::GalleryW
             let Some(w) = weak.upgrade() else { return };
             if let Some(storage) = open_storage() {
                 push_widgets(&w, &load_widgets(&storage));
+            }
+        });
+    }
+
+    // ----- Drop a dragged widget at its snapped grid position -----
+    {
+        let weak = window.as_weak();
+        window.on_dashboard_drop_widget(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let id = w.get_dashboard_widget_action_id().to_string();
+            w.set_dashboard_widget_action_id("".into());
+            if id.is_empty() {
+                return;
+            }
+            let x = w.get_dashboard_widget_drop_x();
+            let y = w.get_dashboard_widget_drop_y();
+            let Some(storage) = open_storage() else { return };
+            let mut list = load_widgets(&storage);
+            if drop_widget(&mut list, &id, x, y) && save_widgets(&storage, &list).is_ok() {
+                push_widgets(&w, &list);
             }
         });
     }

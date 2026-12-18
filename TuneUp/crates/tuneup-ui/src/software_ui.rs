@@ -2,6 +2,7 @@
 //! layer, filters it by the search text, can run an app's own uninstaller
 //! (Windows), and checks/installs winget program updates (Windows).
 
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -19,19 +20,46 @@ fn any_busy(w: &MainWindow) -> bool {
         || w.get_software_uninstalling()
 }
 
-fn to_upgrade_row(u: &ProgramUpgrade) -> ProgramUpgradeRow {
+fn to_upgrade_row(u: &ProgramUpgrade, selected: &HashSet<String>) -> ProgramUpgradeRow {
     ProgramUpgradeRow {
         id: u.id.clone().into(),
         name: u.name.clone().into(),
         current: u.current_version.clone().into(),
         available: u.available_version.clone().into(),
         source: u.source.clone().into(),
+        selected: selected.contains(&u.id),
     }
+}
+
+/// Replace the winget update list, drop selections for programs that are no
+/// longer offered, and push the rows plus selection counters to the window.
+fn apply_upgrade_list(
+    w: &MainWindow,
+    upgrades: &Arc<Mutex<Vec<ProgramUpgrade>>>,
+    selected: &Arc<Mutex<HashSet<String>>>,
+    list: Vec<ProgramUpgrade>,
+) {
+    let ids: HashSet<String> = list.iter().map(|u| u.id.clone()).collect();
+    let selected_now = {
+        let mut sel = selected.lock().unwrap();
+        sel.retain(|id| ids.contains(id));
+        sel.clone()
+    };
+    let rows: Vec<ProgramUpgradeRow> = list
+        .iter()
+        .map(|u| to_upgrade_row(u, &selected_now))
+        .collect();
+    w.set_software_updates(ModelRc::new(VecModel::from(rows)));
+    w.set_software_selected_updates_count(selected_now.len() as i32);
+    w.set_software_select_all_updates(!list.is_empty() && selected_now.len() == list.len());
+    w.set_software_searched_updates(true);
+    *upgrades.lock().unwrap() = list;
 }
 
 fn apply_upgrade_outcome(
     w: &MainWindow,
     upgrades: &Arc<Mutex<Vec<ProgramUpgrade>>>,
+    selected: &Arc<Mutex<HashSet<String>>>,
     result: Result<String, String>,
     refreshed: Option<Result<Vec<ProgramUpgrade>, String>>,
 ) {
@@ -39,21 +67,25 @@ fn apply_upgrade_outcome(
     match refreshed {
         Some(Ok(list)) => {
             let remaining = list.len();
-            let rows: Vec<ProgramUpgradeRow> = list.iter().map(to_upgrade_row).collect();
-            *upgrades.lock().unwrap() = list;
-            w.set_software_updates(ModelRc::new(VecModel::from(rows)));
-            w.set_software_searched_updates(true);
-            let base = result.clone().unwrap_or_default();
+            apply_upgrade_list(w, upgrades, selected, list);
+            let base = match result {
+                Ok(msg) => msg,
+                Err(e) => {
+                    w.set_software_storage_note(e.into());
+                    String::new()
+                }
+            };
             let status = if remaining == 1 {
                 format!("{base} 1 program update still available.")
             } else {
                 format!("{base} {remaining} program updates still available.")
             };
-            w.set_software_status(status.into());
+            w.set_software_status(status.trim().into());
         }
         Some(Err(e)) => {
-            if let Ok(msg) = &result {
-                w.set_software_status(msg.clone().into());
+            match result {
+                Ok(msg) => w.set_software_status(msg.into()),
+                Err(err) => w.set_software_storage_note(err.into()),
             }
             w.set_software_storage_note(format!("Could not refresh available updates: {e}").into());
         }
@@ -137,6 +169,7 @@ fn matches_query(e: &SoftwareEntry, query_lower: &str) -> bool {
 pub fn init_software(window: &MainWindow) {
     let discovered: Arc<Mutex<Vec<SoftwareEntry>>> = Arc::new(Mutex::new(Vec::new()));
     let upgrades: Arc<Mutex<Vec<ProgramUpgrade>>> = Arc::new(Mutex::new(Vec::new()));
+    let selected_upgrades: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
     let sort_mode: Arc<Mutex<String>> = Arc::new(Mutex::new("name".to_string()));
 
     // Restore the Auto-Update preference (persisted in the settings table;
@@ -227,6 +260,7 @@ pub fn init_software(window: &MainWindow) {
     {
         let weak = window.as_weak();
         let upgrades = upgrades.clone();
+        let selected_upgrades = selected_upgrades.clone();
         window.on_check_software_updates(move || {
             let Some(w) = weak.upgrade() else { return };
             if any_busy(&w) {
@@ -239,6 +273,7 @@ pub fn init_software(window: &MainWindow) {
 
             let weak = weak.clone();
             let upgrades = upgrades.clone();
+            let selected_upgrades = selected_upgrades.clone();
             std::thread::spawn(move || {
                 let result = software::list_program_upgrades();
                 let _ = weak.upgrade_in_event_loop(move |w| {
@@ -250,11 +285,7 @@ pub fn init_software(window: &MainWindow) {
                             } else {
                                 format!("Done — winget offers {} program updates.", list.len())
                             };
-                            let rows: Vec<ProgramUpgradeRow> =
-                                list.iter().map(to_upgrade_row).collect();
-                            *upgrades.lock().unwrap() = list;
-                            w.set_software_searched_updates(true);
-                            w.set_software_updates(ModelRc::new(VecModel::from(rows)));
+                            apply_upgrade_list(&w, &upgrades, &selected_upgrades, list);
                             w.set_software_status(status.into());
                         }
                         Err(e) => {
@@ -270,6 +301,7 @@ pub fn init_software(window: &MainWindow) {
     {
         let weak = window.as_weak();
         let upgrades = upgrades.clone();
+        let selected_upgrades = selected_upgrades.clone();
         window.on_update_software(move || {
             let Some(w) = weak.upgrade() else { return };
             let id = w.get_software_update_id().to_string();
@@ -283,6 +315,7 @@ pub fn init_software(window: &MainWindow) {
 
             let weak = weak.clone();
             let upgrades = upgrades.clone();
+            let selected_upgrades = selected_upgrades.clone();
             std::thread::spawn(move || {
                 let result = software::upgrade_program(&id);
                 crate::append_action_log(
@@ -296,7 +329,7 @@ pub fn init_software(window: &MainWindow) {
                     Err(_) => None,
                 };
                 let _ = weak.upgrade_in_event_loop(move |w| {
-                    apply_upgrade_outcome(&w, &upgrades, result, refreshed);
+                    apply_upgrade_outcome(&w, &upgrades, &selected_upgrades, result, refreshed);
                 });
             });
         });
@@ -306,6 +339,7 @@ pub fn init_software(window: &MainWindow) {
     {
         let weak = window.as_weak();
         let upgrades = upgrades.clone();
+        let selected_upgrades = selected_upgrades.clone();
         window.on_update_all_software(move || {
             let Some(w) = weak.upgrade() else { return };
             if any_busy(&w) {
@@ -323,6 +357,7 @@ pub fn init_software(window: &MainWindow) {
 
             let weak = weak.clone();
             let upgrades = upgrades.clone();
+            let selected_upgrades = selected_upgrades.clone();
             std::thread::spawn(move || {
                 let result = software::upgrade_all_programs();
                 crate::append_action_log(
@@ -336,7 +371,123 @@ pub fn init_software(window: &MainWindow) {
                     Err(_) => None,
                 };
                 let _ = weak.upgrade_in_event_loop(move |w| {
-                    apply_upgrade_outcome(&w, &upgrades, result, refreshed);
+                    apply_upgrade_outcome(&w, &upgrades, &selected_upgrades, result, refreshed);
+                });
+            });
+        });
+    }
+
+    // ----- Tick one program update -----
+    {
+        let weak = window.as_weak();
+        let upgrades = upgrades.clone();
+        let selected_upgrades = selected_upgrades.clone();
+        window.on_toggle_software_update(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let id = w.get_software_update_toggle_id().to_string();
+            w.set_software_update_toggle_id("".into());
+            if id.is_empty() {
+                return;
+            }
+            {
+                let mut sel = selected_upgrades.lock().unwrap();
+                if !sel.remove(&id) {
+                    sel.insert(id);
+                }
+            }
+            let list = upgrades.lock().unwrap().clone();
+            apply_upgrade_list(&w, &upgrades, &selected_upgrades, list);
+        });
+    }
+
+    // ----- Select all / clear program updates -----
+    {
+        let weak = window.as_weak();
+        let upgrades = upgrades.clone();
+        let selected_upgrades = selected_upgrades.clone();
+        window.on_select_all_software_updates(move || {
+            let Some(w) = weak.upgrade() else { return };
+            let all = w.get_software_select_all_updates();
+            let list = upgrades.lock().unwrap().clone();
+            {
+                let mut sel = selected_upgrades.lock().unwrap();
+                sel.clear();
+                if all {
+                    sel.extend(list.iter().map(|u| u.id.clone()));
+                }
+            }
+            apply_upgrade_list(&w, &upgrades, &selected_upgrades, list);
+        });
+    }
+
+    // ----- Update only the ticked programs -----
+    {
+        let weak = window.as_weak();
+        let upgrades = upgrades.clone();
+        let selected_upgrades = selected_upgrades.clone();
+        window.on_update_selected_software(move || {
+            let Some(w) = weak.upgrade() else { return };
+            if any_busy(&w) {
+                return;
+            }
+            let ids: Vec<String> = {
+                let sel = selected_upgrades.lock().unwrap();
+                upgrades
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|u| sel.contains(&u.id))
+                    .map(|u| u.id.clone())
+                    .collect()
+            };
+            if ids.is_empty() {
+                w.set_software_storage_note("Tick at least one program update first.".into());
+                return;
+            }
+            w.set_software_status("".into());
+            w.set_software_storage_note("".into());
+            w.set_software_updating(true);
+
+            let weak = weak.clone();
+            let upgrades = upgrades.clone();
+            let selected_upgrades = selected_upgrades.clone();
+            std::thread::spawn(move || {
+                let mut done = 0usize;
+                let mut failures: Vec<String> = Vec::new();
+                for id in &ids {
+                    let result = software::upgrade_program(id);
+                    crate::append_action_log(
+                        "software-update",
+                        &format!("Program update: {id}"),
+                        result.as_deref().unwrap_or("failed"),
+                        result.is_ok(),
+                    );
+                    match result {
+                        Ok(_) => done += 1,
+                        Err(e) => failures.push(format!("{id}: {e}")),
+                    }
+                }
+                let result = if failures.is_empty() {
+                    Ok(format!("Updated {done} selected program(s)."))
+                } else if done == 0 {
+                    Err(format!(
+                        "No selected program could be updated. {}",
+                        failures.join(" ")
+                    ))
+                } else {
+                    Ok(format!(
+                        "Updated {done} selected program(s); {} failed: {}",
+                        failures.len(),
+                        failures.join(" ")
+                    ))
+                };
+                let refreshed = if done > 0 {
+                    Some(software::list_program_upgrades())
+                } else {
+                    None
+                };
+                let _ = weak.upgrade_in_event_loop(move |w| {
+                    apply_upgrade_outcome(&w, &upgrades, &selected_upgrades, result, refreshed);
                 });
             });
         });
@@ -455,6 +606,17 @@ pub fn init_software(window: &MainWindow) {
                 .collect();
             w.set_software_entries(ModelRc::new(VecModel::from(rows)));
         });
+    }
+
+    // "Notify me" update mode: populate the updater list at launch without
+    // installing anything.
+    let notify_updates = tuneup_platform::data_dir()
+        .and_then(|dir| tuneup_storage::Storage::open(&dir.join("tuneup.sqlite3")).ok())
+        .and_then(|s| s.setting("software_update_mode").ok().flatten())
+        .map(|value| value == "NOTIFY")
+        .unwrap_or(false);
+    if notify_updates {
+        window.invoke_check_software_updates();
     }
 
     // ----- Auto-Update toggle (persisted; scheduled run reads it) -----

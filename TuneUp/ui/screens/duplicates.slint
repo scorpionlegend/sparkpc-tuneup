@@ -1,4 +1,5 @@
 import { Theme } from "../styles/theme.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
 import { Card, Badge, UsageBar } from "../components/card.slint";
 import { DuplicateGroupRow } from "../models.slint";
 
@@ -45,7 +46,7 @@ export component DuplicatesScreen inherits Rectangle {
         root.confirm-clean = false;
     }
 
-    Flickable {
+    ScrollArea {
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding: Theme.space-l;

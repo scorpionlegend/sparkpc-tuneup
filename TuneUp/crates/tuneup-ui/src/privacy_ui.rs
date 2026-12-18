@@ -6,10 +6,44 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use slint::{ComponentHandle, ModelRc, VecModel};
-use tuneup_cleaner::{clean_traces, scan_traces, PrivacyTrace};
+use tuneup_cleaner::{clean_traces_filtered, scan_traces, PrivacyFilter, PrivacyTrace};
 use tuneup_platform::format_bytes;
 
 use crate::{MainWindow, PrivacyRow};
+
+/// Privacy preferences from Settings: the cookie allowlist and the
+/// cookie/history age delays. Stored as comma-separated domains and
+/// ALWAYS / 1D / 1W / 1M values.
+pub(crate) fn current_filter() -> PrivacyFilter {
+    let Some(dir) = tuneup_platform::data_dir() else {
+        return PrivacyFilter::default();
+    };
+    let Ok(storage) = tuneup_storage::Storage::open(&dir.join("tuneup.sqlite3")) else {
+        return PrivacyFilter::default();
+    };
+    let read = |key: &str, default: &str| {
+        storage
+            .setting(key)
+            .ok()
+            .flatten()
+            .unwrap_or_else(|| default.to_string())
+    };
+    let age = |value: String| match value.as_str() {
+        "1D" => Some(1),
+        "1W" => Some(7),
+        "1M" => Some(30),
+        _ => None,
+    };
+    PrivacyFilter {
+        cookie_allowlist: read("browser_cookie_allowlist", "")
+            .split(',')
+            .map(|site| site.trim().to_string())
+            .filter(|site| !site.is_empty())
+            .collect(),
+        cookie_age_days: age(read("browser_cookies_delay", "ALWAYS")),
+        history_age_days: age(read("browser_history_delay", "ALWAYS")),
+    }
+}
 
 fn format_count(n: u64) -> String {
     let digits = n.to_string();
@@ -195,8 +229,9 @@ pub fn init_privacy(window: &MainWindow) {
             let weak = weak.clone();
             let traces = traces.clone();
             let selected = selected.clone();
+            let filter = current_filter();
             std::thread::spawn(move || {
-                let result = clean_traces(&targets);
+                let result = clean_traces_filtered(&targets, &filter);
                 crate::append_action_log(
                     "privacy-clean",
                     "Privacy clean",

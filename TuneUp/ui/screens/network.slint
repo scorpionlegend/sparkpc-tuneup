@@ -1,4 +1,5 @@
 import { Theme } from "../styles/theme.slint";
+import { ScrollArea } from "../components/scroll_area.slint";
 import { Card, Badge, KeyValue, UsageBar } from "../components/card.slint";
 import { NetworkAdapterRow, NetworkCheckRow } from "../models.slint";
 
@@ -25,7 +26,7 @@ export component NetworkScreen inherits Rectangle {
         }
     }
 
-    Flickable {
+    ScrollArea {
         content-height: content.preferred-height;
         content := VerticalLayout {
             padding: Theme.space-l;
