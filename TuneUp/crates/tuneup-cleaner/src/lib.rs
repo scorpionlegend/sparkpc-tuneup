@@ -1,8 +1,8 @@
 //! Junk file discovery and confirmed deletion.
 //!
-//! This crate finds safe-to-remove temporary and cache files, lets the caller
-//! review them, and deletes only what the user explicitly selects. It never
-//! touches personal documents and never deletes operating system files.
+//! OpenCleaner powers junk detection and approved-file removal. SparkPC scopes
+//! its engine scans to known-safe temporary/cache roots, presents detections for
+//! review, and removes only what the user explicitly selects.
 
 pub mod delete;
 pub mod model;

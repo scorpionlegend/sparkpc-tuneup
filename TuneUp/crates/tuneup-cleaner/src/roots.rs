@@ -55,25 +55,15 @@ fn home() -> Option<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn temp_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(temp) = std::env::var_os("TEMP").map(PathBuf::from) {
-        roots.push(temp);
-    }
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        roots.push(PathBuf::from(local).join("Temp"));
-    }
-    roots
+    opencleaner::platform::existing_temp_dirs()
 }
 
 #[cfg(target_os = "windows")]
 fn app_cache_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        let base = PathBuf::from(local);
-        // Internet Explorer / legacy Edge cache. Safe to remove; browsers rebuild it.
-        roots.push(base.join("Microsoft").join("Windows").join("INetCache"));
-    }
-    roots
+    opencleaner::discover_app_caches()
+        .into_iter()
+        .map(|cache| cache.path)
+        .collect()
 }
 
 #[cfg(target_os = "windows")]
@@ -81,7 +71,12 @@ fn thumbnail_cache_roots() -> Vec<PathBuf> {
     let mut roots = Vec::new();
     if let Ok(local) = std::env::var("LOCALAPPDATA") {
         // Windows thumbnail + icon cache. Windows rebuilds these on demand.
-        roots.push(PathBuf::from(local).join("Microsoft").join("Windows").join("Explorer"));
+        roots.push(
+            PathBuf::from(local)
+                .join("Microsoft")
+                .join("Windows")
+                .join("Explorer"),
+        );
     }
     roots
 }
@@ -103,47 +98,10 @@ fn recycle_bin_roots() -> Vec<PathBuf> {
 
 #[cfg(target_os = "windows")]
 fn browser_cache_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Ok(local) = std::env::var("LOCALAPPDATA") {
-        let base = PathBuf::from(local);
-        // Chromium-based browsers (Chrome, Edge, Brave, etc.) keep per-profile caches.
-        for rel in [
-            "Google/Chrome/User Data",
-            "Microsoft/Edge/User Data",
-            "BraveSoftware/Brave-Browser/User Data",
-        ] {
-            let user_data = base.join(rel);
-            if let Ok(entries) = std::fs::read_dir(&user_data) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        for cache in ["Cache", "Code Cache", "GPUCache"] {
-                            let c = path.join(cache);
-                            if c.is_dir() {
-                                roots.push(c);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        // Firefox cache2 under its profile directory.
-        let firefox = base.join("Mozilla").join("Firefox").join("Profiles");
-        if let Ok(entries) = std::fs::read_dir(&firefox) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    for cache in ["cache2", "cache"] {
-                        let c = path.join(cache);
-                        if c.is_dir() {
-                            roots.push(c);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    roots
+    opencleaner::discover_browser_caches()
+        .into_iter()
+        .map(|cache| cache.path)
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -152,17 +110,22 @@ fn browser_cache_roots() -> Vec<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn temp_roots() -> Vec<PathBuf> {
-    vec![PathBuf::from("/tmp"), PathBuf::from("/var/tmp"), std::env::temp_dir()]
+    opencleaner::platform::existing_temp_dirs()
 }
 
 #[cfg(target_os = "linux")]
 fn app_cache_roots() -> Vec<PathBuf> {
-    home().map(|h| vec![h.join(".cache")]).unwrap_or_default()
+    opencleaner::discover_app_caches()
+        .into_iter()
+        .map(|cache| cache.path)
+        .collect()
 }
 
 #[cfg(target_os = "linux")]
 fn thumbnail_cache_roots() -> Vec<PathBuf> {
-    home().map(|h| vec![h.join(".thumbnails"), h.join(".cache").join("thumbnails")]).unwrap_or_default()
+    home()
+        .map(|h| vec![h.join(".thumbnails"), h.join(".cache").join("thumbnails")])
+        .unwrap_or_default()
 }
 
 #[cfg(target_os = "linux")]
@@ -174,42 +137,10 @@ fn recycle_bin_roots() -> Vec<PathBuf> {
 
 #[cfg(target_os = "linux")]
 fn browser_cache_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(h) = home() {
-        for base in [
-            h.join(".cache").join("google-chrome"),
-            h.join(".cache").join("chromium"),
-            h.join(".config").join("google-chrome"),
-            h.join(".config").join("chromium"),
-        ] {
-            if let Ok(entries) = std::fs::read_dir(&base) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        let c = path.join("Cache");
-                        if c.is_dir() {
-                            roots.push(c);
-                        }
-                    }
-                }
-            }
-        }
-        let mozilla = h.join(".cache").join("mozilla").join("firefox");
-        if let Ok(entries) = std::fs::read_dir(&mozilla) {
-            for entry in entries.flatten() {
-                let path = entry.path();
-                if path.is_dir() {
-                    for cache in ["cache2", "cache"] {
-                        let c = path.join(cache);
-                        if c.is_dir() {
-                            roots.push(c);
-                        }
-                    }
-                }
-            }
-        }
-    }
-    roots
+    opencleaner::discover_browser_caches()
+        .into_iter()
+        .map(|cache| cache.path)
+        .collect()
 }
 
 // ---------------------------------------------------------------------------
@@ -218,28 +149,31 @@ fn browser_cache_roots() -> Vec<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn temp_roots() -> Vec<PathBuf> {
-    home().map(|h| {
-        vec![
-            PathBuf::from("/tmp"),
-            PathBuf::from("/var/tmp"),
-            h.join("Library").join("Caches").join("TemporaryItems"),
-        ]
-    }).unwrap_or_default()
+    opencleaner::platform::existing_temp_dirs()
 }
 
 #[cfg(target_os = "macos")]
 fn app_cache_roots() -> Vec<PathBuf> {
-    home().map(|h| vec![h.join("Library").join("Caches")]).unwrap_or_default()
+    opencleaner::discover_app_caches()
+        .into_iter()
+        .map(|cache| cache.path)
+        .collect()
 }
 
 #[cfg(target_os = "macos")]
 fn thumbnail_cache_roots() -> Vec<PathBuf> {
-    home().map(|h| {
-        vec![
-            h.join("Library").join("Caches").join("com.apple.QuickLook.thumbnailcache"),
-            h.join("Library").join("Caches").join("com.apple.IconServices"),
-        ]
-    }).unwrap_or_default()
+    home()
+        .map(|h| {
+            vec![
+                h.join("Library")
+                    .join("Caches")
+                    .join("com.apple.QuickLook.thumbnailcache"),
+                h.join("Library")
+                    .join("Caches")
+                    .join("com.apple.IconServices"),
+            ]
+        })
+        .unwrap_or_default()
 }
 
 #[cfg(target_os = "macos")]
@@ -249,29 +183,10 @@ fn recycle_bin_roots() -> Vec<PathBuf> {
 
 #[cfg(target_os = "macos")]
 fn browser_cache_roots() -> Vec<PathBuf> {
-    let mut roots = Vec::new();
-    if let Some(h) = home() {
-        for base in [
-            h.join("Library").join("Caches").join("Google").join("Chrome"),
-            h.join("Library").join("Caches").join("Chromium"),
-            h.join("Library").join("Caches").join("Mozilla").join("Firefox"),
-        ] {
-            if let Ok(entries) = std::fs::read_dir(&base) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir() {
-                        for cache in ["Cache", "cache2", "cache"] {
-                            let c = path.join(cache);
-                            if c.is_dir() {
-                                roots.push(c);
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-    roots
+    opencleaner::discover_browser_caches()
+        .into_iter()
+        .map(|cache| cache.path)
+        .collect()
 }
 
 // ---------------------------------------------------------------------------

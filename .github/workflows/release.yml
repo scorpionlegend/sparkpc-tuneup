@@ -26,7 +26,7 @@ jobs:
         with:
           workspaces: TuneUp
       - name: Install cargo-packager
-        run: cargo install cargo-packager --locked
+        run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Build release binary
         run: cargo build --release -p tuneup-app
       - name: Install WiX Toolset
@@ -68,7 +68,7 @@ jobs:
         with:
           workspaces: TuneUp
       - name: Install cargo-packager
-        run: cargo install cargo-packager --locked
+        run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Build release binary
         run: cargo build --release -p tuneup-app
       - name: Package app + DMG
@@ -110,7 +110,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y rpm
       - name: Install cargo-packager
-        run: cargo install cargo-packager --locked
+        run: cargo install cargo-packager --version 0.11.8 --locked
       - name: Build release binary
         run: cargo build --release -p tuneup-app
       - name: Package DEB, AppImage, Pacman

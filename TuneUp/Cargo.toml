@@ -12,7 +12,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.10"
+version = "0.1.11"
 edition = "2021"
 license = "MIT"
 
@@ -29,6 +29,7 @@ rusqlite = { version = "0.32", features = ["bundled"] }
 tuneup-scanner = { path = "crates/tuneup-scanner" }
 tuneup-storage = { path = "crates/tuneup-storage" }
 tuneup-cleaner = { path = "crates/tuneup-cleaner" }
+opencleaner = "0.1.0"
 tuneup-performance = { path = "crates/tuneup-performance" }
 tuneup-ui = { path = "crates/tuneup-ui" }
 

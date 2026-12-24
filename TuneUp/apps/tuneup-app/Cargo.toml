@@ -36,6 +36,16 @@ icons = [
 ]
 before-packaging-command = "cargo build --release -p tuneup-app"
 
+# Install for all users under Program Files\SparkPC\Tuneup, like a
+# traditional Windows installer. The templates are cargo-packager's own,
+# with just the default install directory changed.
+[package.metadata.packager.nsis]
+installMode = "perMachine"
+template = "../../packaging/windows/nsis/installer.nsi"
+
+[package.metadata.packager.wix]
+template = "../../packaging/windows/wix/main.wxs"
+
 [package.metadata.packager.macos]
 minimum-system-version = "11.0"
 

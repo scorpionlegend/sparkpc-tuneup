@@ -3038,6 +3038,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "opencleaner"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7dedd0b92cd720ec8c7c7182fbe837c9234f91a11f69404b4382e62e427016e7"
+dependencies = [
+ "libloading",
+ "serde",
+]
+
+[[package]]
 name = "orbclient"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4575,7 +4585,7 @@ checksum = "d2df906b07856748fa3f6e0ad0cbaa047052d4a7dd609e231c4f72cee8c36f31"
 
 [[package]]
 name = "tuneup-app"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "slint",
  "tuneup-ui",
@@ -4584,18 +4594,19 @@ dependencies = [
 
 [[package]]
 name = "tuneup-cleaner"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
+ "opencleaner",
  "rusqlite",
 ]
 
 [[package]]
 name = "tuneup-core"
-version = "0.1.10"
+version = "0.1.11"
 
 [[package]]
 name = "tuneup-performance"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "sysinfo",
  "tuneup-core",
@@ -4604,7 +4615,7 @@ dependencies = [
 
 [[package]]
 name = "tuneup-platform"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "plist",
  "serde_json",
@@ -4617,7 +4628,7 @@ dependencies = [
 
 [[package]]
 name = "tuneup-scanner"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "sha2",
  "tuneup-core",
@@ -4626,7 +4637,7 @@ dependencies = [
 
 [[package]]
 name = "tuneup-storage"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "rusqlite",
  "tuneup-core",
@@ -4634,7 +4645,7 @@ dependencies = [
 
 [[package]]
 name = "tuneup-ui"
-version = "0.1.10"
+version = "0.1.11"
 dependencies = [
  "slint",
  "slint-build",

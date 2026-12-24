@@ -6,6 +6,7 @@ license.workspace = true
 
 [dependencies]
 rusqlite.workspace = true
+opencleaner.workspace = true
 
 [lints]
 workspace = true
