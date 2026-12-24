@@ -223,9 +223,8 @@ fn apply_plan(window: &MainWindow, state: &SharedCleanerState) {
 }
 
 /// Scan for junk on a worker thread and apply the current mode/sort/sub-tab to
-/// the results. Shared by the RE-SCAN button and the cleaning-mode pills (a
-/// mode click with no scan yet starts one so the choice has something to
-/// apply to).
+/// the results. Invoked by the RE-SCAN button; changing cleaning modes never
+/// starts a scan implicitly.
 fn start_scan(w: &MainWindow, state: &SharedCleanerState) {
     if w.get_cleaner_cleaning() {
         return;
@@ -610,19 +609,10 @@ pub fn init(window: &MainWindow) -> SharedCleanerState {
         window.on_cleaning_mode_changed(move || {
             let Some(w) = weak.upgrade() else { return };
             let mode = w.get_cleaner_cleaning_mode().to_string();
-            let has_plan = match state.lock() {
-                Ok(mut s) => {
-                    s.mode = mode;
-                    s.plan.is_some()
-                }
-                Err(_) => true,
-            };
-            apply_plan(&w, &state);
-            // Nothing scanned yet: the mode has no categories to select, so
-            // run the scan the user would otherwise have to trigger first.
-            if !has_plan && !w.get_cleaner_cleaning() {
-                start_scan(&w, &state);
+            if let Ok(mut s) = state.lock() {
+                s.mode = mode;
             }
+            apply_plan(&w, &state);
         });
     }
 
